@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nsgo-dev/nsgo/project"
 	"github.com/nsgo-dev/nsgo/toolplugin"
 )
 
@@ -20,11 +19,11 @@ import (
 const tsgo = "github.com/microsoft/typescript-go/cmd/tsgo@v0.0.0-20260820064610-89d5d5b2849a"
 
 // check answers the Check hook: it writes the app's types and type-checks its TSX against them. An app without a tsconfig.json has no TSX to check, so no types are written.
-func check(ctx context.Context, req *toolplugin.Request) (*toolplugin.Response, error) {
+func check(ctx context.Context, req *toolplugin.Request, s settings) (*toolplugin.Response, error) {
 	if !hasTSConfig(req.Dir) {
 		return &toolplugin.Response{Notes: []string{"no tsconfig.json: nothing to type-check (a TSX app's extends .nsgo/tsconfig.json)"}}, nil
 	}
-	if err := writeTypes(ctx, req); err != nil {
+	if err := writeTypes(ctx, req, s.Theme); err != nil {
 		return nil, err
 	}
 	cmd := exec.CommandContext(ctx, "go", "run", tsgo, "-p", filepath.Join(req.Dir, "tsconfig.json"), "--pretty", "false")
@@ -36,11 +35,11 @@ func check(ctx context.Context, req *toolplugin.Request) (*toolplugin.Response, 
 }
 
 // built answers the Built hook: editors read the TSX's types from .nsgo/types, and a Go build may have registered new ones.
-func built(ctx context.Context, req *toolplugin.Request) (*toolplugin.Response, error) {
+func built(ctx context.Context, req *toolplugin.Request, s settings) (*toolplugin.Response, error) {
 	if !hasTSConfig(req.Dir) {
 		return nil, nil
 	}
-	return nil, writeTypes(ctx, req)
+	return nil, writeTypes(ctx, req, s.Theme)
 }
 
 // hasTSConfig reports whether the app in dir has a tsconfig.json, as a TSX app's does, extending .nsgo/tsconfig.json.
@@ -49,7 +48,7 @@ func hasTSConfig(dir string) bool {
 	return err == nil
 }
 
-// typesInit is the file the plugin adds to the app's main package, through go's -overlay, to write the declarations of the modules its TSX imports: run last of the package's init functions, after every tsx.Register, it writes them, with the names token() reads from the app's theme file (nsgo.yaml's theme) over the default theme's, and ends the program before main, so the plugin links no tsx.
+// typesInit is the file the plugin adds to the app's main package, through go's -overlay, to write the declarations of the modules its TSX imports: run last of the package's init functions, after every tsx.Register, it writes them, with the names token() reads from the app's theme file (the theme setting) over the default theme's, and ends the program before main, so the plugin links no tsx.
 const typesInit = `package main
 
 import (
@@ -96,12 +95,12 @@ func init() {
 var tsxModules = []string{"diff", "editor", "richeditor", "terminal", "textview", "ui", "ui/chat", "ui/richeditor"}
 
 // writeTypes writes the declarations of the modules the app's TSX can import to .nsgo/types, running its main package with typesInit. It first checks that go sees typesInit in the package, so the app itself never runs.
-func writeTypes(ctx context.Context, req *toolplugin.Request) error {
+func writeTypes(ctx context.Context, req *toolplugin.Request, theme string) error {
 	if err := os.MkdirAll(req.Cache, 0o755); err != nil {
 		return err
 	}
 	if files, _ := filepath.Glob(filepath.Join(req.Dir, "*.go")); len(files) == 0 {
-		return writeModuleTypes(ctx, req)
+		return writeModuleTypes(ctx, req, theme)
 	}
 	file := filepath.Join(req.Cache, "tsx-types.go")
 	if err := writeFile(file, []byte(typesInit)); err != nil {
@@ -129,11 +128,11 @@ func writeTypes(ctx context.Context, req *toolplugin.Request) error {
 	if name, files, _ := strings.Cut(strings.TrimSpace(out), " "); name != "main" || !strings.Contains(files, "zz_nsgo_tsx_types.go") {
 		return fmt.Errorf("cannot write types: %s is not a main package go adds zz_nsgo_tsx_types.go to (%s)", req.Dir, out)
 	}
-	return runTypes(ctx, req, "-overlay", ov, ".")
+	return runTypes(ctx, req, theme, "-overlay", ov, ".")
 }
 
 // writeModuleTypes writes the types of every module NSGo gives, for a directory of TSX alone, from a main package of typesInit the plugin makes in .nsgo.
-func writeModuleTypes(ctx context.Context, req *toolplugin.Request) error {
+func writeModuleTypes(ctx context.Context, req *toolplugin.Request, theme string) error {
 	var imports strings.Builder
 	for _, m := range tsxModules {
 		imports.WriteString("\t_ \"" + tsxPath + "/" + m + "\"\n")
@@ -150,11 +149,11 @@ func writeModuleTypes(ctx context.Context, req *toolplugin.Request) error {
 	if err != nil {
 		return err
 	}
-	return runTypes(ctx, req, "./"+filepath.ToSlash(rel))
+	return runTypes(ctx, req, theme, "./"+filepath.ToSlash(rel))
 }
 
-// runTypes builds the package of buildArgs with typesInit and runs it.
-func runTypes(ctx context.Context, req *toolplugin.Request, buildArgs ...string) error {
+// runTypes builds the package of buildArgs with typesInit and runs it, declaring the tokens of theme, the theme setting's file.
+func runTypes(ctx context.Context, req *toolplugin.Request, theme string, buildArgs ...string) error {
 	bin := filepath.Join(req.Cache, "nsgo-types")
 	if runtime.GOOS == "windows" {
 		bin += ".exe"
@@ -169,8 +168,11 @@ func runTypes(ctx context.Context, req *toolplugin.Request, buildArgs ...string)
 	cmd := exec.CommandContext(ctx, bin)
 	cmd.Dir = req.Dir
 	cmd.Env = append(os.Environ(), "NSGO_TYPES="+req.Cache)
-	if cfg, err := project.Load(req.Dir); err == nil && cfg.Theme != "" {
-		cmd.Env = append(cmd.Env, "NSGO_THEME="+cfg.Resolve(cfg.Theme))
+	if theme != "" {
+		if !filepath.IsAbs(theme) {
+			theme = filepath.Join(req.Dir, theme)
+		}
+		cmd.Env = append(cmd.Env, "NSGO_THEME="+theme)
 	}
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("writing types failed: %w\n%s", err, strings.TrimSpace(string(out)))

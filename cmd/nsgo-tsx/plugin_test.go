@@ -133,6 +133,7 @@ func TestDevLimits(t *testing.T) {
 		{`{"limits": "nodes=1000,call=500ms"}`, "nodes=1000,call=500ms", ""},
 		{`{"limits": "frames=3"}`, "", `no limit "frames"`},
 		{`{"limit": true}`, "", "unknown field"},
+		{`{"theme": "theme.yaml", "tailwind": {"spacing": 5}, "status_bar": {"hidden": true}}`, "", ""},
 	} {
 		var s settings
 		err := (&toolplugin.Request{Name: "tsx", Settings: json.RawMessage(c.settings)}).Decode(&s)

@@ -861,7 +861,7 @@ mount(() => <Text testID="out">{out}</Text>);`)
 
 func TestNsgoYamlThemesTheApp(t *testing.T) {
 	fsys := fstest.MapFS{
-		"nsgo.yaml": {Data: []byte("name: T\ntheme: theme.json\n")},
+		"nsgo.yaml": {Data: []byte("name: T\nplugins:\n  github.com/nsgo-dev/nsgo-tsx/cmd/nsgo-tsx:\n    theme: theme.json\n")},
 		"theme.json": {Data: []byte(`{"cssVars": {"theme": {"radius-card": "16px"},
 			"light": {"brand": "#4f6e0c", "muted": "#f0f0ec"}, "dark": {"brand": "#c8f26d"}}}`)},
 		"App.tsx": {Data: []byte(`import { mount, token, View, Text } from "nsgo";
@@ -880,7 +880,7 @@ mount(() => <View testID="box" class="bg-muted border-brand border-2">
 
 func TestNsgoYamlExtendsTailwind(t *testing.T) {
 	fsys := fstest.MapFS{
-		"nsgo.yaml": {Data: []byte("name: T\ntailwind:\n  colors: { brand: { 500: \"#7c3aed\" } }\n  spacing: 5\n")},
+		"nsgo.yaml": {Data: []byte("name: T\nplugins:\n  example.com/fork/cmd/nsgo-tsx/v2:\n    tailwind:\n      colors: { brand: { 500: \"#7c3aed\" } }\n      spacing: 5\n")},
 		"App.tsx": {Data: []byte(`import { mount, View } from "nsgo";
 mount(() => <View testID="box" class="bg-brand-500 w-2 h-2" />);`)},
 	}
@@ -888,9 +888,27 @@ mount(() => <View testID="box" class="bg-brand-500 w-2 h-2" />);`)},
 	if v := app.Find("id:box"); v.Style.Background != core.RGB(0x7c3aed) || v.Frame.Size.Width != 10 {
 		t.Errorf("the box is %#x, %v wide", v.Style.Background, v.Frame.Size.Width)
 	}
-	fsys["nsgo.yaml"] = &fstest.MapFile{Data: []byte("name: T\ntailwind:\n  colours: {}\n")}
+	fsys["nsgo.yaml"] = &fstest.MapFile{Data: []byte("name: T\nplugins:\n  github.com/nsgo-dev/nsgo-tsx/cmd/nsgo-tsx:\n    tailwind:\n      colours: {}\n")}
 	if _, err := bundler.Compile(fsys, "App.tsx"); err == nil || !strings.Contains(err.Error(), "colours") {
 		t.Errorf("an unknown key compiles: %v", err)
+	}
+	// Another plugin's settings are not the app's.
+	fsys["nsgo.yaml"] = &fstest.MapFile{Data: []byte("name: T\nplugins:\n  example.com/nsgo-other:\n    tailwind:\n      colours: {}\n")}
+	if _, err := bundler.Compile(fsys, "App.tsx"); err != nil {
+		t.Errorf("another plugin's tailwind: %v", err)
+	}
+}
+
+func TestNsgoYamlRefusesTopLevelSettings(t *testing.T) {
+	for _, key := range []string{"theme: theme.json", "tailwind: { spacing: 5 }", "status_bar: { hidden: true }"} {
+		fsys := fstest.MapFS{
+			"nsgo.yaml": {Data: []byte("name: T\n" + key + "\n")},
+			"App.tsx":   {Data: []byte(`import { mount, View } from "nsgo"; mount(() => <View />);`)},
+		}
+		name, _, _ := strings.Cut(key, ":")
+		if _, err := bundler.Compile(fsys, "App.tsx"); err == nil || !strings.Contains(err.Error(), name+" is the TSX plugin's setting now") {
+			t.Errorf("%s compiles: %v", name, err)
+		}
 	}
 }
 

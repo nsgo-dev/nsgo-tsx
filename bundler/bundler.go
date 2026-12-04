@@ -94,22 +94,42 @@ func build(fsys fs.FS, entry string, hot bool) (string, error) {
 }
 
 // setupScript is what runs before the app: the theme file, the Tailwind
-// theme and the default status bar nsgo.yaml beside the entry names,
-// given to the runtime ("" without any). It is one line, so the source map's lines stay
-// the app's.
+// theme and the default status bar the TSX plugin's settings in the
+// nsgo.yaml beside the entry name, given to the runtime ("" without any).
+// It is one line, so the source map's lines stay the app's.
 func setupScript(fsys fs.FS, entry string) (string, error) {
 	dir := path.Dir(entry)
 	data, err := fs.ReadFile(fsys, path.Join(dir, "nsgo.yaml"))
 	if err != nil {
 		return "", nil
 	}
+	var file struct {
+		Plugins map[string]yaml.Node `yaml:"plugins"`
+		// The settings nsgo.yaml held before the plugin did.
+		Theme     yaml.Node `yaml:"theme"`
+		Tailwind  yaml.Node `yaml:"tailwind"`
+		StatusBar yaml.Node `yaml:"status_bar"`
+	}
+	if err := yaml.Unmarshal(data, &file); err != nil {
+		return "", fmt.Errorf("nsgo.yaml: %w", err)
+	}
+	for i, n := range []yaml.Node{file.Theme, file.Tailwind, file.StatusBar} {
+		if !n.IsZero() {
+			return "", fmt.Errorf("nsgo.yaml: %s is the TSX plugin's setting now: move it under plugins' %s", []string{"theme", "tailwind", "status_bar"}[i], PluginPath)
+		}
+	}
 	var config struct {
 		Theme     string    `yaml:"theme"`
 		Tailwind  yaml.Node `yaml:"tailwind"`
 		StatusBar yaml.Node `yaml:"status_bar"`
 	}
-	if err := yaml.Unmarshal(data, &config); err != nil {
-		return "", fmt.Errorf("nsgo.yaml: %w", err)
+	for tool, n := range file.Plugins {
+		if isPlugin(tool) && n.Kind == yaml.MappingNode {
+			// The plugin reads its settings strictly; here only these.
+			if err := n.Decode(&config); err != nil {
+				return "", fmt.Errorf("nsgo.yaml: plugins: %s: %w", tool, err)
+			}
+		}
 	}
 	var opts []string
 	if config.Theme != "" {
@@ -154,6 +174,21 @@ func setupScript(fsys fs.FS, entry string) (string, error) {
 		return "", nil
 	}
 	return fmt.Sprintf("require(\"nsgo:rt\").setup({ %s });", strings.Join(opts, ", ")), nil
+}
+
+// PluginPath is the TSX plugin's package path, which nsgo.yaml's plugins
+// enables it by.
+const PluginPath = "github.com/nsgo-dev/nsgo-tsx/cmd/nsgo-tsx"
+
+// isPlugin reports whether nsgo.yaml's plugins enables the TSX plugin by
+// tool: one named tsx, as nsgo names plugins, so a fork's or a later
+// major version's counts too.
+func isPlugin(tool string) bool {
+	dir, elem := path.Split(tool)
+	if v := strings.TrimPrefix(elem, "v"); dir != "" && v != elem && v != "" && strings.Trim(v, "0123456789") == "" {
+		elem = path.Base(dir)
+	}
+	return strings.TrimPrefix(elem, "nsgo-") == "tsx"
 }
 
 // isNative reports whether an import names one of NSGo's modules, which

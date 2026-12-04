@@ -1,6 +1,6 @@
 // Command nsgo-tsx is the nsgo tool's TSX plugin (package toolplugin). An app whose go.mod declares it as a tool (go get -tool github.com/nsgo-dev/nsgo-tsx/cmd/nsgo-tsx) and whose nsgo.yaml enables it under plugins has nsgo compile its TSX ahead into its builds and a web release's site, reload it in nsgo dev without a Go build, write its declarations for editors, type-check it in nsgo check, refuse it in mini programs, and run its *.test.tsx, and an entry with the steps of standard input, in nsgo test.
 //
-// It reads two settings: capabilities, what the app's TSX may reach once signed into a package, in snake case as nsgo-tsx/pkg's Capabilities; and limits, which runs the app sandboxed under nsgo dev as tsx.View runs a package: within the default limits (limits: default or true), or those given as tsx.ParseLimits reads them (limits: nodes=1000,call=500ms), and held to capabilities.
+// It reads the settings: capabilities, what the app's TSX may reach once signed into a package, in snake case as nsgo-tsx/pkg's Capabilities; limits, which runs the app sandboxed under nsgo dev as tsx.View runs a package: within the default limits (limits: default or true), or those given as tsx.ParseLimits reads them (limits: nodes=1000,call=500ms), and held to capabilities; and theme, the app's theme file, tailwind, which extends Tailwind's theme, and status_bar, the app's default status bar, which the bundler gives the runtime.
 //
 // Run as nsgo tsx, the extension its name makes it, it signs packages (nsgo-tsx/pkg) with its commands:
 //
@@ -37,6 +37,10 @@ type settings struct {
 	Capabilities capabilities `json:"capabilities"`
 	// Limits are nsgo dev's sandbox's, empty for none.
 	Limits limits `json:"limits"`
+	// Theme is the app's theme file, relative to nsgo.yaml, whose tokens the types declare; the bundler reads it, Tailwind and StatusBar from nsgo.yaml and checks them.
+	Theme     string `json:"theme"`
+	Tailwind  any    `json:"tailwind"`
+	StatusBar any    `json:"status_bar"`
 }
 
 // limits is the limits setting: true or default for the sandbox's default limits, false for none, or limits as tsx.ParseLimits reads them.
@@ -83,11 +87,11 @@ func handle(req *toolplugin.Request) (*toolplugin.Response, error) {
 	case toolplugin.Test:
 		return tests(req)
 	case toolplugin.Check:
-		return check(ctx, req)
+		return check(ctx, req, s)
 	case toolplugin.Watch:
 		return watch(req)
 	case toolplugin.Built:
-		return built(ctx, req)
+		return built(ctx, req, s)
 	case toolplugin.Reload:
 		return reload(req), nil
 	}

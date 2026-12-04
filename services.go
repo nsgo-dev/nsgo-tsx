@@ -684,9 +684,9 @@ func (r *runtime) assetData(url string) string {
 	return url
 }
 
-// setup is `setup({ theme, tailwind })`, which compiled bundles call
-// first: the theme file and the Tailwind theme nsgo.yaml gives, the
-// app's.
+// setup is `setup({ theme, tailwind, statusBar })`, which compiled
+// bundles call first: the theme file, the Tailwind theme and the status
+// bar the TSX plugin's settings give, the app's.
 func (r *runtime) setup(call js.FunctionCall) js.Value {
 	o := r.options(arg(call, 0))
 	if sb := o.get("statusBar"); defined(sb) {

@@ -49,6 +49,18 @@ plugins:
 
 With it, `nsgo build` and `nsgo dev` compile the app's TSX ahead, `nsgo dev` reloads a save of its TSX without building Go, `nsgo check` type-checks it, and `nsgo test` runs its `*.test.tsx` files. Its `limits` setting runs the app under `nsgo dev` as `tsx.View` runs a package, within the default limits (`limits: default`) or those given (`limits: nodes=1000,call=500ms`) and its `capabilities` setting ([signed packages](#signed-packages)); `nsgo dev -plugin tsx.limits=default` sets it for one run. Mini programs and mini games refuse an app linking `tsx`.
 
+Its `theme` setting names the app's theme file, relative to `nsgo.yaml`, `tailwind` extends Tailwind's theme for its classes, and `status_bar` sets its default status bar on iOS and Android (`foreground`: `auto`, `light` or `dark`, `hidden`, `immersive`); a build checks them:
+
+```yaml
+plugins:
+  github.com/nsgo-dev/nsgo-tsx/cmd/nsgo-tsx:
+    theme: theme.json
+    tailwind:
+      colors: { brand: { 500: "#7c3aed" } }
+    status_bar:
+      foreground: light
+```
+
 ## Components and modules
 
 TSX imports the primitives from `nsgo`, `base`'s components from `nsgo/base`, game controllers from `nsgo/gamepad` (under the `gamepad` capability in signed packages), sounds from `nsgo/audio` (under `audio`), app updates from `nsgo/updater` (`checkForUpdate`, `checkInBackground`, `checkDaily`, `capability`, `status`, `setAutomaticChecks`, `setAutomaticDownloads` and `setChannel`, withheld from sandboxes unless `Sandbox.Modules` names it) and `ui`'s from `nsgo/ui`, once the app imports `github.com/nsgo-dev/nsgo-tsx/ui`; [`examples/gallery`](../../examples/gallery) shows them.

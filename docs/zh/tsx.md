@@ -49,6 +49,18 @@ plugins:
 
 启用后，`nsgo build` 和 `nsgo dev` 提前编译应用的 TSX，`nsgo dev` 保存 TSX 时不构建 Go 就重新加载，`nsgo check` 对它做类型检查，`nsgo test` 运行它的 `*.test.tsx` 文件。它的 `limits` 设置让应用在 `nsgo dev` 下像 `tsx.View` 运行包那样运行：使用默认限制（`limits: default`）或给定的限制（`limits: nodes=1000,call=500ms`），并受它的 `capabilities` 设置约束（[签名包](#签名包)）；`nsgo dev -plugin tsx.limits=default` 只为一次运行设置它。小程序和小游戏拒绝链接了 `tsx` 的应用。
 
+它的 `theme` 设置指定应用的主题文件（相对 `nsgo.yaml`），`tailwind` 为它的类名扩展 Tailwind 主题，`status_bar` 设置它在 iOS 和 Android 上的默认状态栏（`foreground`：`auto`、`light` 或 `dark`，`hidden`，`immersive`）；构建时会检查它们：
+
+```yaml
+plugins:
+  github.com/nsgo-dev/nsgo-tsx/cmd/nsgo-tsx:
+    theme: theme.json
+    tailwind:
+      colors: { brand: { 500: "#7c3aed" } }
+    status_bar:
+      foreground: light
+```
+
 ## 组件与模块
 
 TSX 从 `nsgo` 导入基本元素，从 `nsgo/base` 导入 `base` 的组件，从 `nsgo/gamepad` 读取游戏手柄（签名包需声明 `gamepad` 权限），从 `nsgo/audio` 加载音效（需声明 `audio` 权限），从 `nsgo/updater` 检查与管理应用更新（`checkForUpdate`、`checkInBackground`、`checkDaily`、`capability`、`status`、`setAutomaticChecks`、`setAutomaticDownloads` 与 `setChannel`，沙箱默认不可导入，需通过 `Sandbox.Modules` 放行）；应用导入 `github.com/nsgo-dev/nsgo-tsx/ui` 后，还能从 `nsgo/ui` 导入 `ui` 的组件；[`examples/gallery`](../../examples/gallery) 展示了这些组件。
