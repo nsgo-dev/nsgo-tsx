@@ -25,7 +25,7 @@ func main() { nsgo.Run(compiler.App(src, "App.tsx")) }
 | `pkg` | `nsh-package` | Signed packages: keys, certificates, revocation lists and the `Trust` that verifies them for `tsx.View` ([signed packages](docs/architecture/packages.md)) |
 | `types` | `declarations.rs` | The TypeScript declarations of NSGo's modules, which `.nsgo/types` holds for editors and the checker |
 | `cmd/nsgo-tsx` | `nsh-cli`'s TSX steps | The `nsgo` tool's TSX plugin and the extension `nsgo tsx`, which signs packages ([tool plugin](docs/architecture/compiling.md#the-tool-plugin)) |
-| `template/tsx`, `template/mixed` | `ts`, `mixed` | The apps `nsgo init -template github.com/nsgo-dev/nsgo-tsx#<name>` writes ([templates](docs/architecture/compiling.md#templates)) |
+| `template/tsx`, `template/mixed`, `template/server-todolist` | `ts`, `mixed`, — | The apps `nsgo init -template github.com/nsgo-dev/nsgo-tsx#<name>` writes ([templates](docs/architecture/compiling.md#templates)) |
 | `examples/tasks` | — | An app written in TSX and styled with Tailwind classes: modules, signals, lists, timers, a Go class and an async Go function, with Go and TSX tests |
 | `examples/gallery` | — | NSGo's gallery of components in TSX, its apps among them, on `nsgo/ui`, `nsgo/ui/chat` and `nsgo/base`, with tests in its wide and phone layouts |
 | `examples/plugins` | — | A Go app installing signed TSX packages once the user grants their capabilities, running one in `tsx.View` and calling another's functions |

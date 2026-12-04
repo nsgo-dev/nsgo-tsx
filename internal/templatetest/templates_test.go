@@ -8,21 +8,38 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"text/template"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // data is what nsgo init renders a template with: its initData.
 var data = struct{ Name, ID, Module, Slug string }{"My App", "com.example.myapp", "example.com/myapp", "myapp"}
 
+// serverTemplateFiles are the files template/server-todolist shares byte-for-byte with NSGo's template/server-todolist.
+var serverTemplateFiles = []string{
+	".dockerignore",
+	".gitignore",
+	"Dockerfile",
+	"api/api.go.tmpl",
+	"client.go.tmpl",
+	"cmd/server/main.go.tmpl",
+	"compose.yaml",
+	"server/server.go.tmpl",
+	"server/server_test.go.tmpl",
+	"server/local/local.go.tmpl",
+	"devserver.go.tmpl",
+}
+
 func TestTemplates(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds an app for each template")
 	}
-	_, file, _, _ := runtime.Caller(0)
-	root := filepath.Join(filepath.Dir(file), "..", "..")
-	for _, name := range []string{"tsx", "mixed"} {
+	root := repoRoot()
+	for _, name := range []string{"tsx", "mixed", "server-todolist"} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			write(t, filepath.Join(root, "template", name), dir)
@@ -31,7 +48,8 @@ func TestTemplates(t *testing.T) {
 				cmd := exec.Command("go", args...)
 				cmd.Dir = dir
 				// Out of this module and any workspace, and with the module proxy on, as an app nsgo init writes is.
-				cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOWORK=off")
+				// GOEXPERIMENT is the app's own: the server template's SQLite uses json/v2.
+				cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOWORK=off", "GOEXPERIMENT=")
 				if out, err := cmd.CombinedOutput(); err != nil {
 					t.Fatalf("go %s: %v\n%s", strings.Join(args, " "), err, out)
 				}
@@ -40,12 +58,73 @@ func TestTemplates(t *testing.T) {
 			run("mod", "edit", "-require=github.com/nsgo-dev/nsgo-tsx@v0.0.0", "-replace=github.com/nsgo-dev/nsgo-tsx="+root,
 				"-tool=github.com/nsgo-dev/nsgo/cmd/nsgo", "-tool=github.com/nsgo-dev/nsgo-tsx/cmd/nsgo-tsx")
 			// The app takes the NSGo this module pins, as go get of a release of this module gives it.
-			run("get", "github.com/nsgo-dev/nsgo@"+nsgoVersion(t, root))
+			run("get", "github.com/nsgo-dev/nsgo@"+nsgoModule(t, root, "{{.Version}}"))
 			run("mod", "tidy")
+			if name == "server-todolist" {
+				checkServerManifest(t, filepath.Join(dir, "nsgo.yaml"))
+			}
+			run("vet", "./...")
+			if _, err := os.Stat(filepath.Join(dir, "devserver.go")); err == nil {
+				run("vet", "-tags", "nsgodev", ".")
+			}
 			run("tool", "nsgo", "check")
 			run("tool", "nsgo", "test")
+			if _, err := os.Stat(filepath.Join(dir, "server")); err == nil {
+				run("test", "./server/...")
+			}
 		})
 	}
+}
+
+// TestServerTemplateSharesNSGoServer keeps template/server-todolist's server and client byte-for-byte in step with the pinned NSGo's template/server-todolist.
+func TestServerTemplateSharesNSGoServer(t *testing.T) {
+	root := repoRoot()
+	nsgoDir := nsgoModule(t, root, "{{.Dir}}")
+	for _, name := range serverTemplateFiles {
+		want, err := os.ReadFile(filepath.Join(nsgoDir, "template", "server-todolist", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(filepath.Join(root, "template", "server-todolist", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != string(want) {
+			t.Errorf("template/server-todolist/%s differs from NSGo's template/server-todolist/%s: sync from the pinned NSGo", name, name)
+		}
+	}
+}
+
+// checkServerManifest verifies nsgo.yaml's dev.services and dev.env for #server-todolist.
+func checkServerManifest(t *testing.T, path string) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		Dev struct {
+			Services []struct {
+				Name string `yaml:"name"`
+			} `yaml:"services"`
+			Env map[string]string `yaml:"env"`
+		} `yaml:"dev"`
+	}
+	if err := yaml.Unmarshal(raw, &cfg); err != nil {
+		t.Fatalf("parse %s: %v", path, err)
+	}
+	var names []string
+	for _, s := range cfg.Dev.Services {
+		names = append(names, s.Name)
+	}
+	if !slices.Equal(names, []string{"db", "server"}) || cfg.Dev.Env["SERVER_URL"] != "http://localhost:8080" {
+		t.Errorf("dev.services %q and dev.env %v, want db and server, and SERVER_URL http://localhost:8080", names, cfg.Dev.Env)
+	}
+}
+
+func repoRoot() string {
+	_, file, _, _ := runtime.Caller(0)
+	return filepath.Join(filepath.Dir(file), "..", "..")
 }
 
 // write renders the template in src into dir as nsgo init does: main.go, nsgo.yaml and *.tmpl with data, *.tmpl losing the suffix, and the rest copied.
@@ -83,10 +162,10 @@ func write(t *testing.T, src, dir string) {
 	}
 }
 
-// nsgoVersion is the version of NSGo this module's go.mod requires.
-func nsgoVersion(t *testing.T, root string) string {
+// nsgoModule queries the pinned github.com/nsgo-dev/nsgo module with go list -m -f format.
+func nsgoModule(t *testing.T, root, format string) string {
 	t.Helper()
-	cmd := exec.Command("go", "list", "-m", "-f", "{{.Version}}", "github.com/nsgo-dev/nsgo")
+	cmd := exec.Command("go", "list", "-m", "-f", format, "github.com/nsgo-dev/nsgo")
 	cmd.Dir = root
 	out, err := cmd.Output()
 	if err != nil {

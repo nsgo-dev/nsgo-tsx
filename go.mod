@@ -12,7 +12,7 @@ require (
 	github.com/andybalholm/brotli v1.3.0
 	github.com/evanw/esbuild v0.28.2
 	github.com/go-sourcemap/sourcemap v2.1.4+incompatible
-	github.com/nsgo-dev/nsgo v0.5.1-0.20261204121429-236b06337b3c
+	github.com/nsgo-dev/nsgo v0.5.1-nightly.20261204.0.20261204164508-dec9a0932497
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/image v0.48.0
 	golang.org/x/net v0.63.0
