@@ -1,4 +1,9 @@
-<h1 align="center">NSGo TSX</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/banner/en-dark.webp">
+    <img src=".github/banner/en-light.webp" alt="NSGo TSX: Write NSGo apps in TSX, native views, no Node" width="100%">
+  </picture>
+</h1>
 
 <p align="center">
   <strong>English</strong> |

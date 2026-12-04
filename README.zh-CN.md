@@ -1,4 +1,9 @@
-<h1 align="center">NSGo TSX</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/banner/zh-dark.webp">
+    <img src=".github/banner/zh-light.webp" alt="NSGo TSX：用 TSX 编写 NSGo 应用，原生视图，无需 Node" width="100%">
+  </picture>
+</h1>
 
 <p align="center">
   <a href="README.md">English</a> |

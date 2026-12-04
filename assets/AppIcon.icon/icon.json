@@ -1,0 +1,26 @@
+{
+  "fill": {
+    "automatic-gradient": "display-p3:0.96,0.97,0.99,1"
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "01-slash.svg",
+          "name": "01-slash"
+        },
+        {
+          "image-name": "02-chevron-right.svg",
+          "name": "02-chevron-right"
+        },
+        {
+          "image-name": "03-chevron-left.svg",
+          "name": "03-chevron-left"
+        }
+      ]
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}
