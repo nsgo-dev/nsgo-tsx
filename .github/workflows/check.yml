@@ -18,7 +18,7 @@ permissions:
 jobs:
   format:
     name: Go formatting
-    runs-on: depot-ubuntu-24.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Check out
@@ -41,7 +41,7 @@ jobs:
   # Every target but Apple's mobile ones, which need Xcode's SDKs, and the mini programs, which refuse TSX. Two runners vet half each.
   targets:
     name: Build and vet (${{ matrix.name }})
-    runs-on: depot-ubuntu-24.04-4
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -88,7 +88,7 @@ jobs:
   # An app's TSX is type-checked by the plugin only where its nsgo.yaml enables it, so each example is checked in its own directory.
   examples:
     name: Check the examples
-    runs-on: depot-ubuntu-24.04-4
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Check out
