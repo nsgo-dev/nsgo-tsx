@@ -9,7 +9,7 @@ test("adds a note, edits it and keeps it on the device", async () => {
   await app.waitFor("id:text");
   await app.type("id:text", "Groceries");
   await app.back();
-  await app.waitFor("id:note-1");
+  await app.waitFor("id:editor", { state: "gone" });
   expect(app.texts()).toContain("Groceries");
   expect(app.shows("id:empty")).toBe(false);
 
@@ -19,10 +19,22 @@ test("adds a note, edits it and keeps it on the device", async () => {
   await app.clear("id:text");
   await app.type("id:text", "Shopping");
   await app.back();
-  await app.waitFor("id:list");
+  await app.waitFor("id:editor", { state: "gone" });
   expect(app.texts()).toContain("Shopping");
   expect(app.texts()).not.toContain("Groceries");
   await app.waitUntil(() => app.storage().notes === JSON.stringify([{ id: 1, text: "Shopping" }]));
+});
+
+test("drops a note left empty", async () => {
+  const app = await open("App.tsx");
+  await app.waitFor("id:empty");
+
+  await app.press("id:new");
+  await app.waitFor("id:text");
+  await app.back();
+  await app.waitFor("id:editor", { state: "gone" });
+  await app.waitFor("id:empty");
+  await app.waitUntil(() => app.storage().notes === "[]");
 });
 
 test("lists the notes on the device and deletes one", async () => {
@@ -39,7 +51,15 @@ test("lists the notes on the device and deletes one", async () => {
   await app.waitFor("id:text");
   expect(app.value("id:text")).toBe("Trip\nPack the charger");
   await app.press("id:delete");
-  await app.waitFor("id:note-2", { state: "gone" });
+  await app.waitFor("id:editor", { state: "gone" });
+  expect(app.shows("id:note-2")).toBe(false);
   expect(app.texts()).toContain("Ideas");
   await app.waitUntil(() => app.storage().notes === JSON.stringify([{ id: 1, text: "Ideas" }]));
+});
+
+test("shows notes it cannot read and leaves them on the device", async () => {
+  const app = await open("App.tsx", { storage: { notes: "{" } });
+  await app.waitFor("id:problem");
+  expect(app.shows("id:empty")).toBe(false);
+  expect(app.storage().notes).toBe("{");
 });

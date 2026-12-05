@@ -1,4 +1,4 @@
-import { effect, mount, safeAreaInsets, Scroll, signal, Storage, Text, untracked, View } from "nsgo";
+import { effect, keyboardFrame, mount, safeAreaInsets, Scroll, signal, Storage, Text, untracked, View } from "nsgo";
 import { createNavStack, NavPage, NavStack } from "nsgo/base";
 import { Button, Input, NavHeader } from "nsgo/ui";
 
@@ -12,6 +12,7 @@ const storageKey = "notes";
 
 const titleOf = (text: string) => text.split("\n")[0].trim() || "New note";
 const previewOf = (text: string) => text.split("\n").slice(1).join(" ").trim();
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 // A page of the stack: the list, or a note's editor by the note's id.
 type Route = "list" | number;
@@ -19,16 +20,37 @@ type Route = "list" | number;
 function App() {
   const notes = signal<Note[]>([]);
   const loaded = signal(false);
+  const failure = signal("");
   const nav = createNavStack<Route>(["list"]);
 
-  // The notes load from the device once; every change after that is written back.
-  void Storage.getItem(storageKey).then((saved) => {
-    if (saved) notes.set(JSON.parse(saved) as Note[]);
-    loaded.set(true);
-  });
+  // The notes load from the device once; every change after that is written back. Notes that fail to load stay as they are on the device, as nothing is written back until they load.
+  const load = async () => {
+    try {
+      const saved = await Storage.getItem(storageKey);
+      const list: unknown = saved ? JSON.parse(saved) : [];
+      if (!Array.isArray(list)) throw new Error("The saved notes are not a list.");
+      notes.set(list as Note[]);
+      loaded.set(true);
+    } catch (e) {
+      failure.set(`Cannot load the notes: ${message(e)}`);
+    }
+  };
+  void load();
   effect(() => {
     const list = notes();
-    if (loaded()) void Storage.setItem(storageKey, JSON.stringify(list));
+    if (!loaded()) return;
+    Storage.setItem(storageKey, JSON.stringify(list)).then(
+      () => failure.set(""),
+      (e: unknown) => failure.set(`Cannot save the notes: ${message(e)}`),
+    );
+  });
+
+  // A note left empty goes once its editor closes, however it closed.
+  effect(() => {
+    const open = nav.routes();
+    const all = untracked(notes);
+    const kept = all.filter((n) => n.text.trim() !== "" || open.includes(n.id));
+    if (kept.length !== all.length) notes.set(kept);
   });
 
   const find = (id: number) => notes().find((n) => n.id === id);
@@ -45,17 +67,29 @@ function App() {
 
   // The safe area keeps the content clear of a phone's home indicator and rounded corners; the header keeps it clear of the notch.
   const insets = safeAreaInsets();
-  const edges = () => ({ paddingRight: insets().right, paddingBottom: insets().bottom, paddingLeft: insets().left });
+  const sides = () => ({ paddingLeft: 24 + insets().left, paddingRight: 24 + insets().right });
+  const content = () => ({ ...sides(), paddingBottom: 24 + insets().bottom });
+  // The editor ends above the software keyboard, so the text being written stays in view.
+  const page = () => ({
+    paddingLeft: insets().left,
+    paddingRight: insets().right,
+    paddingBottom: Math.max(insets().bottom, keyboardFrame().height),
+  });
 
   const list = () => (
     <NavPage title="{{.Name}}" testID="list" header={<NavHeader title="{{.Name}}" />}>
-      <View class="flex-1" style={edges()}>
-        <View class="items-start p-6 pb-4">
+      <View class="flex-1">
+        <View class="items-start pt-6 pb-4" style={sides()}>
           <Button testID="new" text="New note" disabled={!loaded()} onPress={add} />
         </View>
-        {/* The list scrolls against the window's edges, its padding inside. */}
+        {/* The list scrolls against the window's edges, the safe area inside it. */}
         <Scroll class="flex-1">
-          <View class="gap-2 px-6 pb-6">
+          <View class="gap-2" style={content()}>
+            <If when={failure()}>
+              <Text testID="problem" class="text-red-600">
+                {failure()}
+              </Text>
+            </If>
             <If when={loaded() && notes().length === 0}>
               <Text testID="empty" class="text-zinc-500">
                 No notes yet.
@@ -68,7 +102,7 @@ function App() {
                   role="button"
                   accessibilityLabel={titleOf(n().text)}
                   onPress={() => nav.push(n().id)}
-                  class="gap-1 rounded-lg border border-zinc-200 px-4 py-3 active:opacity-80 dark:border-zinc-700"
+                  class="gap-1 rounded-lg border border-zinc-200 px-4 py-3 dark:border-zinc-700"
                 >
                   <Text class="font-semibold line-clamp-1">
                     {titleOf(n().text)}
@@ -88,16 +122,18 @@ function App() {
   );
 
   const editor = (id: number) => {
-    const text = () => find(id)?.text ?? "";
+    // A deleted note keeps its last text while its page slides away.
+    let last = untracked(() => find(id)?.text ?? "");
+    const text = () => (last = find(id)?.text ?? last);
     // A new note, still empty, takes the keyboard as it opens.
-    const fresh = untracked(text) === "";
+    const fresh = last === "";
     return (
       <NavPage
         title={titleOf(text())}
         testID="editor"
         header={<NavHeader title={titleOf(text())} onBack={() => nav.pop()} backAccessibilityLabel="Back" />}
       >
-        <View class="flex-1" style={edges()}>
+        <View class="flex-1" style={page()}>
           <View class="flex-1 gap-4 p-6">
             <Input
               testID="text"
