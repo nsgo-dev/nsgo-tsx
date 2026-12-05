@@ -30,7 +30,7 @@ function App() {
 mount(App);
 ```
 
-`nsgo init -template github.com/nsgo-dev/nsgo-tsx#tsx` writes one (`#mixed` adds Go components, functions and classes, and `#server-todolist` adds a gin, GORM and Postgres server), and [`examples/tasks`](../../examples/tasks) is another. With the TSX plugin, `nsgo dev` and `nsgo build` compile the TSX ahead of time, so packages ship no compiler; `go run` and `go test` compile it as the app starts. No Node is needed either way.
+`nsgo init -template github.com/nsgo-dev/nsgo-tsx#tsx` writes one (`#mixed` adds Go components, functions and classes, `#notes` keeps notes on the device behind a navigation stack, and `#server-todolist` adds a gin, GORM and Postgres server), and [`examples/tasks`](../../examples/tasks) is another. With the TSX plugin, `nsgo dev` and `nsgo build` compile the TSX ahead of time, so packages ship no compiler; `go run` and `go test` compile it as the app starts. No Node is needed either way.
 
 ## The TSX plugin
 

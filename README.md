@@ -37,7 +37,7 @@ NSGo TSX is a Go module beside NSGo, for the same Go version and targets: iOS, t
 nsgo init -template github.com/nsgo-dev/nsgo-tsx#tsx myapp
 ```
 
-`#mixed` writes an app whose TSX imports a Go component, function and class of its own, and `#server-todolist` writes a TSX to-do list backed by a gin, GORM and Postgres server (`nsgo dev` starts both, or runs the API in-process on SQLite with `-services=false`). In an existing NSGo app, add the plugin and enable it in `nsgo.yaml`:
+`#mixed` writes an app whose TSX imports a Go component, function and class of its own, `#notes` writes an offline notes app whose list and editor share a navigation stack and whose notes stay on the device, and `#server-todolist` writes a TSX to-do list backed by a gin, GORM and Postgres server (`nsgo dev` starts both, or runs the API in-process on SQLite with `-services=false`). In an existing NSGo app, add the plugin and enable it in `nsgo.yaml`:
 
 ```sh
 go get -tool github.com/nsgo-dev/nsgo-tsx/cmd/nsgo-tsx

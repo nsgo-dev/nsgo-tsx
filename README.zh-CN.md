@@ -37,7 +37,7 @@ NSGo TSX 是 NSGo 旁边的一个 Go 模块，支持的 Go 版本和目标平台
 nsgo init -template github.com/nsgo-dev/nsgo-tsx#tsx myapp
 ```
 
-`#mixed` 创建的应用，其 TSX 会导入应用自己的 Go 组件、函数和类；`#server-todolist` 创建一个自带 gin、GORM 和 Postgres 服务端的 TSX 待办应用（`nsgo dev` 会同时启动数据库和服务端，或用 `-services=false` 在应用进程内运行基于 SQLite 的 API）。已有的 NSGo 应用添加插件，并在 `nsgo.yaml` 中启用：
+`#mixed` 创建的应用，其 TSX 会导入应用自己的 Go 组件、函数和类；`#notes` 创建一个离线笔记应用，列表和编辑页同在一个导航栈中，笔记保存在设备上；`#server-todolist` 创建一个自带 gin、GORM 和 Postgres 服务端的 TSX 待办应用（`nsgo dev` 会同时启动数据库和服务端，或用 `-services=false` 在应用进程内运行基于 SQLite 的 API）。已有的 NSGo 应用添加插件，并在 `nsgo.yaml` 中启用：
 
 ```sh
 go get -tool github.com/nsgo-dev/nsgo-tsx/cmd/nsgo-tsx

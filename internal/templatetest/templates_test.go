@@ -39,7 +39,7 @@ func TestTemplates(t *testing.T) {
 		t.Skip("builds an app for each template")
 	}
 	root := repoRoot()
-	for _, name := range []string{"tsx", "mixed", "server-todolist"} {
+	for _, name := range []string{"tsx", "mixed", "server-todolist", "notes"} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			write(t, filepath.Join(root, "template", name), dir)

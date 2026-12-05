@@ -1,0 +1,19 @@
+// Command {{.Name}} is an offline notes app written in TSX: App.tsx lists the notes, opens each in an editor pushed onto a navigation stack and keeps them on the device through Storage. nsgo dev and nsgo build compile it ahead; go run and go test compile it as it starts.
+package main
+
+import (
+	"embed"
+
+	"github.com/nsgo-dev/nsgo"
+	"github.com/nsgo-dev/nsgo-tsx/compiler"
+	// Gives App.tsx package ui's components, as nsgo/ui.
+	_ "github.com/nsgo-dev/nsgo-tsx/ui"
+)
+
+//go:embed *.tsx nsgo.yaml
+var src embed.FS
+
+// Root is the app: what App.tsx mounts.
+var Root = compiler.App(src, "App.tsx")
+
+func main() { nsgo.Run(Root) }
