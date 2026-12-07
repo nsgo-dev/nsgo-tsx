@@ -324,7 +324,7 @@ func Register(module string, components map[string]core.Node, opts ...Option) {
 	}
 }
 
-// RegisterFunctions makes Go functions importable from module in TSX, and nativeModule(module) gives them too, as an embedding app's UI set exports its functions: each value of funcs is a func, exported under its key. Sandboxed bundles get them only as Sandbox.Modules says. JS's arguments convert to its parameters and its result back, structs as objects with lower-camel keys; a non-nil error it returns last throws. A func taking a context.Context first is async: it runs on a goroutine and JS gets a promise (classes.go). Register them as Register does components.
+// RegisterFunctions makes Go functions importable from module in TSX, and nativeModule(module) gives them too, as an embedding app's UI set exports its functions: each value of funcs is a func, exported under its key. Sandboxed bundles get them only as Sandbox.Modules says. JS's arguments convert to its parameters and its result back, structs as objects with lower-camel keys; a non-nil error it returns last throws. A func taking a *core.Scope first gets the bundle's, and runs with it as the owner, so Key.Use finds what it provides even while a host renders the JS calling it; what the func reads still subscribes the computation calling it. A func taking a context.Context first is async: it runs on a goroutine and JS gets a promise (classes.go). Register them as Register does components.
 func RegisterFunctions(module string, funcs map[string]any) {
 	checkRegistration("RegisterFunctions", module)
 	registryMu.Lock()
@@ -393,6 +393,9 @@ func (r *runtime) addStatics(module string, m *js.Object) {
 					return r.results(s.fn.Call(append(in[:i], rest...)), ft, nil)
 				}
 				in[i] = r.decode(call.Argument(i-skip), t)
+			}
+			if skip == 1 {
+				return r.results(r.asBundle(func() []reflect.Value { return s.fn.Call(in) }), ft, nil)
 			}
 			return r.results(s.fn.Call(in), ft, nil)
 		}))

@@ -349,6 +349,9 @@ func (r *runtime) callGo(name string, fn reflect.Value, args []js.Value) js.Valu
 			if r.clock != nil && r.clock.leave() {
 				defer r.clock.enter()
 			}
+			if ft.NumIn() > 0 && ft.In(0) == scopeType {
+				return r.asBundle(func() []reflect.Value { return callIn(fn, in) })
+			}
 			return callIn(fn, in)
 		})
 		if err := trailingErr(ft, out); err != nil {
@@ -386,6 +389,33 @@ func (r *runtime) callGo(name string, fn reflect.Value, args []js.Value) js.Valu
 		})
 	}()
 	return r.vm.ToValue(p)
+}
+
+// asBundle runs call with the bundle's scope as the running owner, so
+// what a function given that scope looks up with Key.Use is what the
+// bundle's scope provides, even while a host renders JS under its own
+// owner. Scope.Run alone would also stop the running computation
+// tracking what call reads and send its panic to a Catch, not to JS.
+func (r *runtime) asBundle(call func() []reflect.Value) (out []reflect.Value) {
+	track := r.cx.PauseTracking()
+	defer track()
+	panicked := false
+	var failed any
+	r.cx.Run(func() {
+		track()
+		panicked = true
+		defer func() {
+			if panicked {
+				failed = recover()
+			}
+		}()
+		out = call()
+		panicked = false
+	})
+	if panicked {
+		panic(failed)
+	}
+	return out
 }
 
 // guard runs a synchronous call, throwing what it panics with as an

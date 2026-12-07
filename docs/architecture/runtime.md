@@ -44,7 +44,7 @@ A host tag's props are signals set one at a time and its component is made as th
 
   `Fields` names a struct's fields NSH names otherwise, and `Shape` gives a type a JS shape of its own both ways (an editor's context-menu event's `x` and `y`, a sort's `direction`, a dock layout's nodes typed `split` and `tabs`).
 
-`tsx.RegisterFunctions(module, funcs)` makes Go functions importable the same way, as an embedding app's UI set exports its functions: arguments convert to their parameters, a non-nil error result throws. `tsx.RegisterStatics` hangs functions on a registered component, as NSH's `TextView.parse`.
+`tsx.RegisterFunctions(module, funcs)` makes Go functions importable the same way, as an embedding app's UI set exports its functions: arguments convert to their parameters, a non-nil error result throws. A leading `*core.Scope` is the bundle's, and the call runs with it as the owner, tracked as the caller is, so `Key.Use` finds what the bundle's scope provides even when JS runs in a host's render (a lazy region's) under the host's owner. `tsx.RegisterStatics` hangs functions on a registered component, as NSH's `TextView.parse`.
 
 `tsx.RegisterClass[T](module, name, tsx.Class[T]{New, Getters, Statics})` makes `*T` a class, NSH's `#[class]` (`rust-classes.md`): `New` is the constructor, `*T`'s exported methods its methods in lower camel case, `Getters` the methods read as properties with `SetX` as `X`'s setter, and `Statics` functions on the class. A JS object holds its `*T`, one object per instance while it lives (a table of weak pointers), and `dispose()` or `[Symbol.dispose]` lets it go, calling `Close` when `T` has one; the object throws after.
 
