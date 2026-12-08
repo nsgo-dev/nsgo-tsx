@@ -560,6 +560,27 @@
     scrollToIndex(opts) {
       emit({ op: "nodeCall", id: this._id, method: "scrollToIndex", args: [encodeVal(opts)] });
     },
+    reload() {
+      emit({ op: "nodeCall", id: this._id, method: "reload" });
+    },
+    goBack() {
+      emit({ op: "nodeCall", id: this._id, method: "goBack" });
+    },
+    goForward() {
+      emit({ op: "nodeCall", id: this._id, method: "goForward" });
+    },
+    stopLoading() {
+      emit({ op: "nodeCall", id: this._id, method: "stopLoading" });
+    },
+    injectJavaScript(script) {
+      emit({ op: "nodeCall", id: this._id, method: "injectJavaScript", args: [encodeVal(script)] });
+    },
+    postMessage(data) {
+      emit({ op: "nodeCall", id: this._id, method: "postMessage", args: [encodeVal(data)] });
+    },
+    sendInput(input) {
+      emit({ op: "nodeCall", id: this._id, method: "sendInput", args: [encodeVal(input)] });
+    },
     measure() {
       return rpcPromise("$node", _String(this._id), ["measure"]);
     },

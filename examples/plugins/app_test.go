@@ -256,11 +256,8 @@ func TestRefusesAnOlderBuild(t *testing.T) {
 // example.com alone, try to leave its page: the platform refuses it as it
 // starts.
 func TestWebViewStaysOnItsHosts(t *testing.T) {
-	switch nsgotest.Target() {
-	case "":
+	if nsgotest.Target() == "" {
 		t.Skip("headless, no page navigates")
-	case "web":
-		t.Skip("an <iframe>'s navigations are not checked on the web (roadmap)")
 	}
 	s := newSigner(t)
 	code, err := bundler.Compile(fstest.MapFS{"App.tsx": {Data: []byte(`import { mount, signal, Text, View, WebView } from "nsgo";
@@ -283,5 +280,11 @@ mount(() => <View style={{ flex: 1 }}>
 		t.Fatal(err)
 	}
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node { return tsx.View{Package: p} })
-	app.WaitUntil(20*time.Second, func() bool { return strings.Contains(app.Find("id:refused").Text, "evil.invalid") })
+	app.WaitUntil(20*time.Second, func() bool {
+		got := app.Find("id:refused").Text
+		if nsgotest.Target() == "web" {
+			return strings.Contains(got, "evil.invalid") || strings.Contains(got, "unverified navigation")
+		}
+		return strings.Contains(got, "evil.invalid")
+	})
 }
