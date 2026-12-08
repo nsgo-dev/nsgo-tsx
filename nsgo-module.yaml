@@ -1,0 +1,15 @@
+version: 1
+import:
+  - pkg/compiler
+  - pkg/tsx
+targets:
+  - all
+  - macos_universal
+  - android_x64
+  - harmonyos
+notes: |
+  To compile, type-check, and hot-reload TSX apps, declare the TSX tool plugin:
+    go get -tool github.com/nsgo-dev/nsgo-tsx/cmd/nsgo-tsx
+  and enable it under plugins in nsgo.yaml:
+    plugins:
+      github.com/nsgo-dev/nsgo-tsx/cmd/nsgo-tsx:
