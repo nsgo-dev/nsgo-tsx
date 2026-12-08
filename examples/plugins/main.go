@@ -32,8 +32,8 @@ import (
 	"strings"
 
 	"github.com/nsgo-dev/nsgo"
-	"github.com/nsgo-dev/nsgo-tsx"
-	"github.com/nsgo-dev/nsgo-tsx/pkg"
+	"github.com/nsgo-dev/nsgo-tsx/pkg/nsgopkg"
+	"github.com/nsgo-dev/nsgo-tsx/pkg/tsx"
 	"github.com/nsgo-dev/nsgo/core"
 )
 
@@ -54,14 +54,14 @@ func main() { nsgo.Run(Root, nsgo.WindowSize(480, 480)) }
 // data directory, or the page's storage on the web, so an older build is
 // refused once a newer one ran.
 func Root(cx *core.Scope) core.Node {
-	root, err := pkg.DecodePublicKey(rootKey)
+	root, err := nsgopkg.DecodePublicKey(rootKey)
 	if err != nil {
 		panic(err)
 	}
 	// The web has no data directory: its trust is kept under the name.
-	trust, installed := pkg.NewTrust(), ""
+	trust, installed := nsgopkg.NewTrust(), ""
 	if dir := cx.DataDir(); dir != "" || runtime.GOOS == "js" {
-		if trust, err = pkg.OpenTrust(filepath.Join(dir, "trust")); err != nil {
+		if trust, err = nsgopkg.OpenTrust(filepath.Join(dir, "trust")); err != nil {
 			panic(err)
 		}
 		if dir != "" {
@@ -78,8 +78,8 @@ func Root(cx *core.Scope) core.Node {
 
 // verify verifies data off the engine's goroutine: the resource holds the
 // package, or the error of a package trust refused.
-func verify(cx *core.Scope, data []byte, trust *pkg.Trust) *core.Resource[*pkg.Package] {
-	return core.NewResource(cx, nil, func(context.Context, struct{}, core.ResourceInfo) (*pkg.Package, error) {
+func verify(cx *core.Scope, data []byte, trust *nsgopkg.Trust) *core.Resource[*nsgopkg.Package] {
+	return core.NewResource(cx, nil, func(context.Context, struct{}, core.ResourceInfo) (*nsgopkg.Package, error) {
 		return trust.Verify(data)
 	})
 }
@@ -87,7 +87,7 @@ func verify(cx *core.Scope, data []byte, trust *pkg.Trust) *core.Resource[*pkg.P
 // Host shows the package data once trust verifies it and the user grants
 // what it declares, installing it in dir ("" keeps it in memory, as the
 // web does), and accepts its build once it loaded.
-func Host(cx *core.Scope, data []byte, trust *pkg.Trust, dir string) core.Node {
+func Host(cx *core.Scope, data []byte, trust *nsgopkg.Trust, dir string) core.Node {
 	result := verify(cx, data, trust)
 	failed := core.NewSignalFunc[error](cx, nil, nil)
 	granted := core.NewSignal(cx, false)
@@ -142,7 +142,7 @@ func Host(cx *core.Scope, data []byte, trust *pkg.Trust, dir string) core.Node {
 }
 
 // consent asks the user to grant what p declares.
-func consent(p *pkg.Package, install func()) core.Node {
+func consent(p *nsgopkg.Package, install func()) core.Node {
 	lines := []core.Node{core.Text{Class: "text-sm text-neutral-900 dark:text-white", Content: fmt.Sprintf("Install %s %s?", p.App.ID, p.App.Version)}}
 	for _, l := range describe(p.Capabilities) {
 		lines = append(lines, core.Text{Class: "text-sm text-neutral-600 dark:text-neutral-300", Content: "It may " + l})
@@ -154,7 +154,7 @@ func consent(p *pkg.Package, install func()) core.Node {
 }
 
 // describe says what c grants, for people.
-func describe(c pkg.Capabilities) []string {
+func describe(c nsgopkg.Capabilities) []string {
 	var out []string
 	if c.Network != nil {
 		out = append(out, "reach "+strings.Join(c.Network.Hosts, ", "))
@@ -176,7 +176,7 @@ func describe(c pkg.Capabilities) []string {
 
 // install writes the package to dir whole, then renames it into place,
 // so a crash never leaves half of one.
-func install(dir string, p *pkg.Package, data []byte) error {
+func install(dir string, p *nsgopkg.Package, data []byte) error {
 	if dir == "" {
 		return nil
 	}
@@ -193,7 +193,7 @@ func install(dir string, p *pkg.Package, data []byte) error {
 
 // Search loads the plugin of functions data once trust verifies it, and
 // shows what its search finds.
-func Search(cx *core.Scope, data []byte, trust *pkg.Trust) core.Node {
+func Search(cx *core.Scope, data []byte, trust *nsgopkg.Trust) core.Node {
 	result := verify(cx, data, trust)
 	found := core.NewSignal(cx, "Searching…")
 	return core.Dynamic(func(cx *core.Scope) core.Node {

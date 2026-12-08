@@ -57,9 +57,9 @@ jobs:
       - name: Test the shared JavaScript API in Chromium
         run: go tool nsgo test -target web ./internal/js
       - name: Test the TSX runtime in Chromium
-        run: go tool nsgo test -target web .
+        run: go tool nsgo test -target web ./pkg/tsx
       - name: Test package trust in Chromium
-        run: go tool nsgo test -target web ./pkg
+        run: go tool nsgo test -target web ./pkg/nsgopkg
       - name: Test each example in Chromium
         run: |
           for dir in examples/*/; do

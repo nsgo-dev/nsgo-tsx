@@ -18,16 +18,17 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/nsgo-dev/nsgo-tsx/bundler"
-	"github.com/nsgo-dev/nsgo-tsx/websrc"
+	"github.com/nsgo-dev/nsgo-tsx/pkg/bundler"
+	"github.com/nsgo-dev/nsgo-tsx/pkg/websrc"
 	"github.com/nsgo-dev/nsgo/toolplugin"
 )
 
 // A TSX app's bundles: the plugin compiles each entry its main package names (compiler.App(src, "App.tsx")) ahead, and its builds add them to the package with a file calling compiler.Bundled, built with the nsgo_bundled tag, which leaves the compiler out.
 
 const (
-	tsxPath      = "github.com/nsgo-dev/nsgo-tsx"
-	compilerPath = tsxPath + "/compiler"
+	tsxPkgPrefix = "github.com/nsgo-dev/nsgo-tsx/pkg"
+	tsxPath      = tsxPkgPrefix + "/tsx"
+	compilerPath = tsxPkgPrefix + "/compiler"
 )
 
 // build answers the Build hook: the app's bundles, compiled ahead, as a file of the main package; a web release's split, as its site's files; and nsgo dev's server and sandbox for the compiler.

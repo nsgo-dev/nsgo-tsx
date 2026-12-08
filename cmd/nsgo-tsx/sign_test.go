@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nsgo-dev/nsgo-tsx/pkg"
+	"github.com/nsgo-dev/nsgo-tsx/pkg/nsgopkg"
 	"github.com/nsgo-dev/nsgo/toolplugin"
 )
 
@@ -38,11 +38,11 @@ func keys(t *testing.T, names ...string) (secret, public map[string]string) {
 		if _, err := fmt.Sscanf(out, "public: %s\nsecret: %s\n", &p, &s); code != 0 || err != nil {
 			t.Fatalf("keygen: %d, %q, %s: %v", code, out, errOut, err)
 		}
-		pub, err := pkg.DecodePublicKey(p)
+		pub, err := nsgopkg.DecodePublicKey(p)
 		if err != nil {
 			t.Fatal(err)
 		}
-		key, err := pkg.DecodeSecretKey(s)
+		key, err := nsgopkg.DecodeSecretKey(s)
 		if err != nil || !key.Public().(ed25519.PublicKey).Equal(pub) {
 			t.Fatalf("the secret key %q is not the public one's: %v", s, err)
 		}
@@ -54,7 +54,7 @@ func keys(t *testing.T, names ...string) (secret, public map[string]string) {
 func TestCapabilitiesAreReadStrictly(t *testing.T) {
 	var s settings
 	err := (&toolplugin.Request{Name: "tsx", Settings: json.RawMessage(`{"capabilities": {"camera": true}}`)}).Decode(&s)
-	if !errors.Is(err, pkg.ErrFormat) || !strings.Contains(err.Error(), "nsgo.yaml: plugins: tsx:") {
+	if !errors.Is(err, nsgopkg.ErrFormat) || !strings.Contains(err.Error(), "nsgo.yaml: plugins: tsx:") {
 		t.Fatalf("an unknown capability: %v", err)
 	}
 	s = settings{}
@@ -158,11 +158,11 @@ plugins:
 		t.Fatal("signed a package again with -extra")
 	}
 	data, _ := os.ReadFile(out)
-	info, err := pkg.Inspect(data)
+	info, err := nsgopkg.Inspect(data)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.App != (pkg.App{ID: "com.example.plugin", Name: "Plugin", Version: "1.2.0", Build: 7}) {
+	if info.App != (nsgopkg.App{ID: "com.example.plugin", Name: "Plugin", Version: "1.2.0", Build: 7}) {
 		t.Fatalf("got %+v", info.App)
 	}
 	if string(info.Extra) != string(extra) {
@@ -179,14 +179,14 @@ plugins:
 	if err := verifyPackage(verifyOptions{}, out); err != nil {
 		t.Fatal(err)
 	}
-	if err := verifyPackage(verifyOptions{roots: public["platform-root"]}, out); !errors.Is(err, pkg.ErrUntrusted) {
+	if err := verifyPackage(verifyOptions{roots: public["platform-root"]}, out); !errors.Is(err, nsgopkg.ErrUntrusted) {
 		t.Fatalf("another root: got %v", err)
 	}
 
 	if err := revoke(revokeOptions{sequence: 1, packages: out, out: at("revoked.json")}); err != nil {
 		t.Fatal(err)
 	}
-	if err := verifyPackage(verifyOptions{roots: public["root"], revocations: at("revoked.json")}, out); !errors.Is(err, pkg.ErrRevoked) {
+	if err := verifyPackage(verifyOptions{roots: public["root"], revocations: at("revoked.json")}, out); !errors.Is(err, nsgopkg.ErrRevoked) {
 		t.Fatalf("a revoked package: got %v", err)
 	}
 	if err := revoke(revokeOptions{sequence: 2, days: -1, out: at("expiring.json")}); err == nil {
@@ -271,13 +271,13 @@ func TestSignsTheExamplePackages(t *testing.T) {
 	}
 }
 
-func inspect(t *testing.T, path string) *pkg.Info {
+func inspect(t *testing.T, path string) *nsgopkg.Info {
 	t.Helper()
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	info, err := pkg.Inspect(data)
+	info, err := nsgopkg.Inspect(data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -360,8 +360,8 @@ mount(() => <Text>hello ota</Text>);
 	}
 
 	// Revoking the release key rejects the release-signed manifest.
-	releasePub, _ := pkg.DecodePublicKey(public["release"])
-	if code, _, errOut := run(t, "revoke", "-sequence", "1", "-keys", pkg.KeyID(releasePub), "-out", at("revoked.json")); code != 0 {
+	releasePub, _ := nsgopkg.DecodePublicKey(public["release"])
+	if code, _, errOut := run(t, "revoke", "-sequence", "1", "-keys", nsgopkg.KeyID(releasePub), "-out", at("revoked.json")); code != 0 {
 		t.Fatalf("revoke: %s", errOut)
 	}
 	if code, _, errOut := run(t, "verify-manifest", "-root", public["root"], "-revocations", at("revoked.json"), releaseManifest); code != 1 || !strings.Contains(errOut, "revoked") {

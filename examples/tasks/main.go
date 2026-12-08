@@ -1,5 +1,5 @@
 // Command tasks is an app written in TSX and styled with Tailwind CSS
-// classes: today's tasks and a focus timer. nsgo-tsx/compiler compiles the
+// classes: today's tasks and a focus timer. nsgo-tsx/pkg/compiler compiles the
 // embedded sources as it starts.
 package main
 
@@ -7,7 +7,7 @@ import (
 	"embed"
 
 	"github.com/nsgo-dev/nsgo"
-	"github.com/nsgo-dev/nsgo-tsx/compiler"
+	"github.com/nsgo-dev/nsgo-tsx/pkg/compiler"
 )
 
 //go:embed *.tsx *.ts

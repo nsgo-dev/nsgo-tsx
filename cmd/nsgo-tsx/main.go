@@ -1,8 +1,8 @@
 // Command nsgo-tsx is the nsgo tool's TSX plugin (package toolplugin). An app whose go.mod declares it as a tool (go get -tool github.com/nsgo-dev/nsgo-tsx/cmd/nsgo-tsx) and whose nsgo.yaml enables it under plugins has nsgo compile its TSX ahead into its builds and a web release's site, reload it in nsgo dev without a Go build, write its declarations for editors, type-check it in nsgo check, refuse it in mini programs, and run its *.test.tsx, and an entry with the steps of standard input, in nsgo test.
 //
-// It reads the settings: capabilities, what the app's TSX may reach once signed into a package, in snake case as nsgo-tsx/pkg's Capabilities; limits, which runs the app sandboxed under nsgo dev as tsx.View runs a package: within the default limits (limits: default or true), or those given as tsx.ParseLimits reads them (limits: nodes=1000,call=500ms), and held to capabilities; and theme, the app's theme file, tailwind, which extends Tailwind's theme, and status_bar, the app's default status bar, which the bundler gives the runtime.
+// It reads the settings: capabilities, what the app's TSX may reach once signed into a package, in snake case as nsgo-tsx/pkg/nsgopkg's Capabilities; limits, which runs the app sandboxed under nsgo dev as tsx.View runs a package: within the default limits (limits: default or true), or those given as tsx.ParseLimits reads them (limits: nodes=1000,call=500ms), and held to capabilities; and theme, the app's theme file, tailwind, which extends Tailwind's theme, and status_bar, the app's default status bar, which the bundler gives the runtime.
 //
-// Run as nsgo tsx, the extension its name makes it, it signs packages (nsgo-tsx/pkg) with its commands:
+// Run as nsgo tsx, the extension its name makes it, it signs packages (nsgo-tsx/pkg/nsgopkg) with its commands:
 //
 //	nsgo tsx keygen                                         print a root or release key pair
 //	nsgo tsx certify -key P -apps A [-days N] [-out F]      have NSGO_ROOT_KEY's root certify a release key for apps

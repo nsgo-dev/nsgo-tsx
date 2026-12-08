@@ -15,16 +15,16 @@ func main() { nsgo.Run(compiler.App(src, "App.tsx")) }
 
 | Package | NSH counterpart | Responsibility |
 | --- | --- | --- |
-| `tsx` (module root) | `nsh-js` | The runtime: the reactive graph's bindings, NSGo's modules (`nsgo`, `nsgo/base`, …), Go components, classes and functions, the sandbox and `View`, `Load` and `Plugin` for packages ([runtime](docs/architecture/runtime.md), [sandbox](docs/architecture/sandbox.md)) |
-| `textview`, `editor`, `diff`, `richeditor`, `terminal`, `ui`, `ui/chat`, `ui/richeditor` | `nsh-js`'s components | Register NSGo's `base` components with sessions of their own, and `ui`'s as `nsgo/ui` and `nsgo/ui/chat`; an app imports each for its effect |
+| `pkg/tsx` | `nsh-js` | The runtime: the reactive graph's bindings, NSGo's modules (`nsgo`, `nsgo/base`, …), Go components, classes and functions, the sandbox and `View`, `Load` and `Plugin` for packages ([runtime](docs/architecture/runtime.md), [sandbox](docs/architecture/sandbox.md)) |
+| `pkg/textview`, `pkg/editor`, `pkg/diff`, `pkg/richeditor`, `pkg/terminal`, `pkg/ui`, `pkg/ui/chat`, `pkg/ui/richeditor` | `nsh-js`'s components | Register NSGo's `base` components with sessions of their own, and `ui`'s as `nsgo/ui` and `nsgo/ui/chat`; an app imports each for its effect |
 | `internal/js` | `nsh-platform-web`'s `browser` | The shared JavaScript API, with adapters for moejs and the page's engine over `syscall/js` ([engines](docs/architecture/engines.md#the-engines)) |
-| `websrc` | | The scripts a TSX app's realm runs on the web, which a release's page ships as files of its own |
-| `bundler` | `nsh-bundler` | TSX to one script with esbuild and a port of NSH's JSX compiler; hot and split bundles ([compiling](docs/architecture/compiling.md)) |
-| `compiler` | | `compiler.App`: runs an app's bundle compiled ahead, loading a split one's chunks on the web, or compiles it as it starts |
-| `tsxtest` | `nsh-testing`'s `nsh/test` | Runs `*.test.tsx` files as Go tests on `nsgotest` |
-| `pkg` | `nsh-package` | Signed packages and OTA manifests: keys, certificates, revocation lists and the `Trust` that verifies them for `tsx.View` and `ota` ([signed packages](docs/architecture/packages.md)) |
-| `ota` | `updater.md` | Cross-platform signed TSX OTA updates: manifest/package download and verification, atomic staging, next-start trial, health confirmation, crash/error rollback, and `ota.App` host integration ([signed packages](docs/architecture/packages.md#ota-updates)) |
-| `types` | `declarations.rs` | The TypeScript declarations of NSGo's modules, which `.nsgo/types` holds for editors and the checker |
+| `pkg/websrc` | | The scripts a TSX app's realm runs on the web, which a release's page ships as files of its own |
+| `pkg/bundler` | `nsh-bundler` | TSX to one script with esbuild and a port of NSH's JSX compiler; hot and split bundles ([compiling](docs/architecture/compiling.md)) |
+| `pkg/compiler` | | `compiler.App`: runs an app's bundle compiled ahead, loading a split one's chunks on the web, or compiles it as it starts |
+| `pkg/tsxtest` | `nsh-testing`'s `nsh/test` | Runs `*.test.tsx` files as Go tests on `nsgotest` |
+| `pkg/nsgopkg` | `nsh-package` | Signed packages and OTA manifests: keys, certificates, revocation lists and the `Trust` that verifies them for `tsx.View` and `ota` ([signed packages](docs/architecture/packages.md)) |
+| `pkg/ota` | `updater.md` | Cross-platform signed TSX OTA updates: manifest/package download and verification, atomic staging, next-start trial, health confirmation, crash/error rollback, and `ota.App` host integration ([signed packages](docs/architecture/packages.md#ota-updates)) |
+| `pkg/types` | `declarations.rs` | The TypeScript declarations of NSGo's modules, which `.nsgo/types` holds for editors and the checker |
 | `cmd/nsgo-tsx` | `nsh-cli`'s TSX steps | The `nsgo` tool's TSX plugin and the extension `nsgo tsx`, which signs packages ([tool plugin](docs/architecture/compiling.md#the-tool-plugin)) |
 | `template/tsx`, `template/mixed`, `template/notes`, `template/server-todolist`, `template/plugin` | `ts`, `mixed`, —, —, — | The apps and dynamic plugin packages `nsgo init -template github.com/nsgo-dev/nsgo-tsx#<name>` writes ([templates](docs/architecture/compiling.md#templates)) |
 | `examples/tasks` | — | An app written in TSX and styled with Tailwind classes: modules, signals, lists, timers, a Go class and an async Go function, with Go and TSX tests |
@@ -49,7 +49,7 @@ func main() { nsgo.Run(compiler.App(src, "App.tsx")) }
 
 **Run.** `compiler.App` runs the bundle in a realm, moejs on native targets and the page's engine on the web; compiled JSX calls `nsgo:rt`, which makes `core` elements and binds signals to their props ([runtime](docs/architecture/runtime.md)).
 
-**Deliver.** An app verifies a downloaded package against a root key with `pkg.Trust` and shows it in `tsx.View`, sandboxed and held to the capabilities it declares and the host grants ([signed packages](docs/architecture/packages.md), [sandbox](docs/architecture/sandbox.md)).
+**Deliver.** An app verifies a downloaded package against a root key with `nsgopkg.Trust` and shows it in `tsx.View`, sandboxed and held to the capabilities it declares and the host grants ([signed packages](docs/architecture/packages.md), [sandbox](docs/architecture/sandbox.md)).
 
 ## Verification
 

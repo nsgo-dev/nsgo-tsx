@@ -20,7 +20,7 @@ import (
 
 	"github.com/go-sourcemap/sourcemap"
 
-	"github.com/nsgo-dev/nsgo-tsx/websrc"
+	"github.com/nsgo-dev/nsgo-tsx/pkg/websrc"
 )
 
 var engineProperties = EngineProperties{

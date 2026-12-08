@@ -14,9 +14,9 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/nsgo-dev/nsgo-tsx"
-	"github.com/nsgo-dev/nsgo-tsx/bundler"
-	"github.com/nsgo-dev/nsgo-tsx/pkg"
+	"github.com/nsgo-dev/nsgo-tsx/pkg/bundler"
+	"github.com/nsgo-dev/nsgo-tsx/pkg/nsgopkg"
+	"github.com/nsgo-dev/nsgo-tsx/pkg/tsx"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -26,7 +26,7 @@ type webBodyBox struct {
 }
 
 type webCapsAccess struct {
-	c *pkg.Capabilities
+	c *nsgopkg.Capabilities
 }
 
 func (a webCapsAccess) Allows(req core.AccessRequest) bool {
@@ -35,14 +35,14 @@ func (a webCapsAccess) Allows(req core.AccessRequest) bool {
 
 func (a webCapsAccess) WebHosts() []string { return a.c.WebHosts() }
 
-func verifiedWebPkg(t *testing.T, s *signer, src string, caps pkg.Capabilities) *pkg.Package {
+func verifiedWebPkg(t *testing.T, s *signer, src string, caps nsgopkg.Capabilities) *nsgopkg.Package {
 	t.Helper()
 	code, err := bundler.Compile(fstest.MapFS{"App.tsx": {Data: []byte(src)}}, "App.tsx")
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := pkg.Build(pkg.Contents{
-		App:          pkg.App{ID: "dev.oneo.nsgo.plugins.websandbox", Build: 1},
+	data, err := nsgopkg.Build(nsgopkg.Contents{
+		App:          nsgopkg.App{ID: "dev.oneo.nsgo.plugins.websandbox", Build: 1},
 		Source:       code,
 		Capabilities: caps,
 	}, s.release, s.cert)
@@ -172,14 +172,14 @@ mount(() => <View style={{ flex: 1 }}>
 	<WebView testID="allowed" src={allowedDest} style={{ height: 40 }} onLoad={reportLoad("allowed")} onError={reportErr("allowed")} />
 </View>);`, allowedDest)
 
-		p := verifiedWebPkg(t, s, src, pkg.Capabilities{
-			WebView: &pkg.WebView{Hosts: []string{allowedHost, "extra.invalid"}},
-			FS:      &pkg.FS{Read: []string{"/tmp"}},
+		p := verifiedWebPkg(t, s, src, nsgopkg.Capabilities{
+			WebView: &nsgopkg.WebView{Hosts: []string{allowedHost, "extra.invalid"}},
+			FS:      &nsgopkg.FS{Read: []string{"/tmp"}},
 			Host:    []string{"err", "loaded"},
 		})
-		grant := &pkg.Capabilities{
-			WebView: &pkg.WebView{Hosts: []string{allowedHost}},
-			FS:      &pkg.FS{Read: []string{"/tmp"}},
+		grant := &nsgopkg.Capabilities{
+			WebView: &nsgopkg.WebView{Hosts: []string{allowedHost}},
+			FS:      &nsgopkg.FS{Read: []string{"/tmp"}},
 			Host:    []string{"err", "loaded"},
 		}
 		setBody(func(*core.Scope) core.Node {
@@ -275,12 +275,12 @@ mount(() => <View style={{ flex: 1 }}>
 	/>
 </View>);`, pageHTML)
 
-		p := verifiedWebPkg(t, s, src, pkg.Capabilities{
-			WebView: &pkg.WebView{Hosts: []string{allowedHost, "*.allowed.invalid", "extra.invalid"}},
+		p := verifiedWebPkg(t, s, src, nsgopkg.Capabilities{
+			WebView: &nsgopkg.WebView{Hosts: []string{allowedHost, "*.allowed.invalid", "extra.invalid"}},
 			Host:    []string{"err", "msg", "loaded"},
 		})
-		grant := &pkg.Capabilities{
-			WebView: &pkg.WebView{Hosts: []string{allowedHost, "*.allowed.invalid"}},
+		grant := &nsgopkg.Capabilities{
+			WebView: &nsgopkg.WebView{Hosts: []string{allowedHost, "*.allowed.invalid"}},
 			Host:    []string{"err", "msg", "loaded"},
 		}
 		setBody(func(*core.Scope) core.Node {
@@ -437,8 +437,8 @@ mount(() => <View style={{ flex: 1 }}>
 	<WebView src={dataURL} style={{ height: 150 }} onError={(e) => { host.call("err", e.message || String(e)); }} />
 </View>);`, dataURL)
 
-		p := verifiedWebPkg(t, s, src, pkg.Capabilities{
-			WebView: &pkg.WebView{Hosts: []string{allowedHost}},
+		p := verifiedWebPkg(t, s, src, nsgopkg.Capabilities{
+			WebView: &nsgopkg.WebView{Hosts: []string{allowedHost}},
 			Host:    []string{"err"},
 		})
 		setBody(func(*core.Scope) core.Node {
@@ -503,8 +503,8 @@ mount(() => <View style={{ flex: 1 }}>
 	<WebView html={noJSHTML} javaScriptEnabled={false} style={{ height: 150 }} onError={(e) => { host.call("err", e.message || String(e)); }} />
 </View>);`, noJSHTML)
 
-		p := verifiedWebPkg(t, s, src, pkg.Capabilities{
-			WebView: &pkg.WebView{Hosts: []string{allowedHost, "*.allowed.invalid"}},
+		p := verifiedWebPkg(t, s, src, nsgopkg.Capabilities{
+			WebView: &nsgopkg.WebView{Hosts: []string{allowedHost, "*.allowed.invalid"}},
 			Host:    []string{"err"},
 		})
 		setBody(func(*core.Scope) core.Node {
@@ -551,9 +551,9 @@ mount(() => <View style={{ flex: 1 }}>
 		var loads int
 		var webErrs []*core.WebError
 		var ref core.Ref
-		caps := &pkg.Capabilities{
-			WebView: &pkg.WebView{Hosts: []string{allowedHost}},
-			FS:      &pkg.FS{Read: []string{"/tmp"}},
+		caps := &nsgopkg.Capabilities{
+			WebView: &nsgopkg.WebView{Hosts: []string{allowedHost}},
+			FS:      &nsgopkg.FS{Read: []string{"/tmp"}},
 		}
 
 		setBody(func(cx *core.Scope) core.Node {
@@ -634,8 +634,8 @@ mount(() => <View style={{ flex: 1 }}>
 	<WebView src={target} style={{ height: 150 }} />
 </View>);`, crossOriginURL)
 
-		p := verifiedWebPkg(t, s, src, pkg.Capabilities{
-			WebView: &pkg.WebView{Hosts: []string{"*.allowed.invalid"}},
+		p := verifiedWebPkg(t, s, src, nsgopkg.Capabilities{
+			WebView: &nsgopkg.WebView{Hosts: []string{"*.allowed.invalid"}},
 		})
 		setBody(func(*core.Scope) core.Node {
 			return tsx.View{Package: p}

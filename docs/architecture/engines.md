@@ -6,21 +6,21 @@ TSX began as a Go port of NSH's TypeScript runtime, part by part; it now grows i
 
 | NSH | NSGo | Part |
 | --- | --- | --- |
-| `nsh-bundler`: Oxc, `jsx.rs`, rolldown, `hot.rs`, `split.rs` | `bundler`: esbuild, `jsx.go`, `hot.go`, `split.go` | TSX to one script; asset imports; hot and split bundles |
-| `nsh-js` `reactive.rs`, `resource.rs` | `reactive.go`, `services.go` | `signal`, `computed`, `effect`, `batch`, `untracked`, `cleanup`, `resource` |
-| `nsh-js` `dom.rs`, `list.rs` | `dom.go`, `components.go`, `face.go`, `elements.go` | `nsgo:rt`, what compiled JSX calls; the primitives |
-| `nsh-js` `protocol.rs`, `nsh-core` `style.rs` | `protocol.go`, `hostprops.go`, `stylekeys.go`, `css.go` | Props and style objects decoded into `core`'s values |
-| `nsh-js` `components.rs`, `navigation.rs` | `goface.go`, `base.go`, `dialog.go`, `navigation.go`, `toasts.go` | Go components in TSX: `nsgo/base`, an app's own |
-| `nsh-js` `classes.rs`, `nsh-core` `call.rs` | `classes.go` | Go classes and functions in TSX, async ones as promises |
-| `nsh-js` `hot.rs`, `chunks.rs` | `bundler/hot.go`, `split.go` (their runtimes), `components.go` | Hot updates; chunks loaded on demand |
-| `nsh-js` `animated.rs`, `touch.rs`, `canvas.rs` | `animated.go`, `touch.go`, `canvas.go` | Animation, gestures and the responder, Canvas 2D |
-| `nsh-js` `env.rs`, `platform_modules.rs`, `desktop.rs`, `host_channel.rs` | `env.go`, `platform.go`, `services.go`, `host.go` | The environment, services, `nsgo/mobile`, `nsgo/desktop`, `host` |
-| `nsh-js` `web/` | `websrc/web.js`, `web.go`, `intl.js`, `intl.go` | Web APIs and `Intl` |
-| `nsh-js` `sandbox.rs`, `nsh-core` `access.rs` | `sandbox.go`, NSGo's `core/access.go` | Time budgets, stack depth, hardening, quotas; capabilities |
-| `nsh-js` `declarations.rs` | `declarations.go`, `types/*.d.ts` | `.nsgo/types` |
-| `nsh-testing`'s `nsh/test` | `tsxtest` | `*.test.tsx` as Go tests |
+| `nsh-bundler`: Oxc, `jsx.rs`, rolldown, `hot.rs`, `split.rs` | `pkg/bundler`: esbuild, `jsx.go`, `hot.go`, `split.go` | TSX to one script; asset imports; hot and split bundles |
+| `nsh-js` `reactive.rs`, `resource.rs` | `pkg/tsx`: `reactive.go`, `services.go` | `signal`, `computed`, `effect`, `batch`, `untracked`, `cleanup`, `resource` |
+| `nsh-js` `dom.rs`, `list.rs` | `pkg/tsx`: `dom.go`, `components.go`, `face.go`, `elements.go` | `nsgo:rt`, what compiled JSX calls; the primitives |
+| `nsh-js` `protocol.rs`, `nsh-core` `style.rs` | `pkg/tsx`: `protocol.go`, `hostprops.go`, `stylekeys.go`, `css.go` | Props and style objects decoded into `core`'s values |
+| `nsh-js` `components.rs`, `navigation.rs` | `pkg/tsx`: `goface.go`, `base.go`, `dialog.go`, `navigation.go`, `toasts.go` | Go components in TSX: `nsgo/base`, an app's own |
+| `nsh-js` `classes.rs`, `nsh-core` `call.rs` | `pkg/tsx/classes.go` | Go classes and functions in TSX, async ones as promises |
+| `nsh-js` `hot.rs`, `chunks.rs` | `pkg/bundler/hot.go`, `split.go` (their runtimes), `pkg/tsx/components.go` | Hot updates; chunks loaded on demand |
+| `nsh-js` `animated.rs`, `touch.rs`, `canvas.rs` | `pkg/tsx`: `animated.go`, `touch.go`, `canvas.go` | Animation, gestures and the responder, Canvas 2D |
+| `nsh-js` `env.rs`, `platform_modules.rs`, `desktop.rs`, `host_channel.rs` | `pkg/tsx`: `env.go`, `platform.go`, `services.go`, `host.go` | The environment, services, `nsgo/mobile`, `nsgo/desktop`, `host` |
+| `nsh-js` `web/` | `pkg/websrc/web.js`, `pkg/tsx`: `web.go`, `intl.js`, `intl.go` | Web APIs and `Intl` |
+| `nsh-js` `sandbox.rs`, `nsh-core` `access.rs` | `pkg/tsx/sandbox.go`, NSGo's `core/access.go` | Time budgets, stack depth, hardening, quotas; capabilities |
+| `nsh-js` `declarations.rs` | `pkg/tsx/declarations.go`, `pkg/types/*.d.ts` | `.nsgo/types` |
+| `nsh-testing`'s `nsh/test` | `pkg/tsxtest` | `*.test.tsx` as Go tests |
 | `nsh-core`'s `Op` | `core.Element` | Elements built one change at a time |
-| `nsh-package` | `pkg` | Signed packages, certificates, revocation lists and the trust store |
+| `nsh-package` | `pkg/nsgopkg` | Signed packages, certificates, revocation lists and the trust store |
 | `nsh-platform-web`'s `src/browser/`, `web/browser/` | `internal/js` | The page's engine on the web |
 
 Read the NSH file before changing its port, and keep the port's names and order where Go allows, so NSH's next change maps onto it.
@@ -31,7 +31,7 @@ Read the NSH file before changing its port, and keep the port's names and order 
 
 The native adapter (`moejs*.go`) works on moejs's `engine` package: a call from Go into JS runs the promise jobs as the outermost one returns, and a Go panic unwinds the JS frames to the Go code that called JS, which finds the realm restored (`CallState`). It makes Go values objects whose prototype holds their type's methods and fields, as the browser adapter does. The browser adapter implements the operations through `syscall/js`.
 
-CI runs the shared JavaScript API and TSX runtime suites on moejs and in Chromium (`go tool nsgo test -target web ./internal/js` and `go tool nsgo test -target web .`).
+CI runs the shared JavaScript API and TSX runtime suites on moejs and in Chromium (`go tool nsgo test -target web ./internal/js` and `go tool nsgo test -target web ./pkg/tsx`).
 
 The alternatives to moejs fail a [principle](../../AGENTS.md#principles) or a target:
 
@@ -77,7 +77,7 @@ Each `js.Runtime` on the web is a realm of its own, a hidden iframe of the page'
 - The page's engine cannot be interrupted while JavaScript runs. `CallTotal` can drop NSGo's waiting work after control returns to Go. The browser supplies the stack depth, and sandbox hardening applies.
 - A sandbox with `Capabilities`, `Grant` or `DisableStorage` runs on the web in an opaque-origin `<iframe sandbox="allow-scripts">` with strict CSP (`default-src 'none'; connect-src 'none'`) and neutralized globals.
 
-  It reaches Go-backed capabilities, the reactive tree and timers over a private `MessagePort` (`isolated.go`, `internal/js/isolated_browser.go`, `websrc/isolated.js`), keeping untrusted code off the host origin's APIs and storage. Hosts without a DOM iframe return `ErrUnisolated`; `Sandbox.WebUnisolated` opts back into a same-origin iframe.
+  It reaches Go-backed capabilities, the reactive tree and timers over a private `MessagePort` (`pkg/tsx/isolated.go`, `internal/js/isolated_browser.go`, `pkg/websrc/isolated.js`), keeping untrusted code off the host origin's APIs and storage. Hosts without a DOM iframe return `ErrUnisolated`; `Sandbox.WebUnisolated` opts back into a same-origin iframe.
 
 ## Where this departs from NSH
 
@@ -89,7 +89,7 @@ Each `js.Runtime` on the web is a realm of its own, a hidden iframe of the page'
 | `nsh build` writes the bundle | The tool compiles ahead into the package through `-overlay`; `go run` and `go test` compile at start | Plain Go commands keep working; packages ship no compiler |
 | Bytecode in packages | Source only | A package stays readable and verifiable as source; moejs compiles a bundle as it loads |
 | Assets in packages, extracted to a directory per package | One bundle with its assets inline, nothing extracted | The bundler already inlines assets; a package needs no files on disk |
-| Swift and Kotlin trust APIs (`NshTrust`, `openPackage`) | `pkg` and `tsx.View` in the Go app on every target | An NSGo app is Go on iOS and Android too, embedded or not ([embedding](https://github.com/nsgo-dev/nsgo/blob/main/docs/architecture/embedding.md)) |
+| Swift and Kotlin trust APIs (`NshTrust`, `openPackage`) | `pkg/nsgopkg` and `tsx.View` in the Go app on every target | An NSGo app is Go on iOS and Android too, embedded or not ([embedding](https://github.com/nsgo-dev/nsgo/blob/main/docs/architecture/embedding.md)) |
 | A heap limit | Time, quotas and `Limits.Memory`, moejs's measured limit | moejs and the host share Go's heap, so the limit counts what the realm reaches and what built-ins charge |
 | The clipboard, the picker and speech checked in the core too | In the runtime's modules only | A Go component's copy, paste, pickers and microphone act on the user's own input |
 | Every module of the runtime | What NSGo registers `SandboxSafe` into `SandboxModules`, the rest as `Sandbox.Modules` names it | Registered Go functions and components such as `Terminal` reach past the capabilities, and a new one stays out until decided |

@@ -92,7 +92,7 @@ mount(App);
 ```sh
 go tool nsgo check
 go tool nsgo test
-go tool nsgo test -target web .   # 还有 ./internal/js 和 ./pkg，每次一个目录
+go tool nsgo test -target web ./pkg/tsx   # 还有 ./internal/js 和 ./pkg/nsgopkg，每次一个目录
 ```
 
 示例的 TSX 要在示例自己的目录里检查和测试（`cd examples/tasks && go tool nsgo test`）。改代码前先读 [ARCHITECTURE.md](ARCHITECTURE.md)，协作方式见 [AGENTS.md](AGENTS.md)。问题和建议请提到 [issues](https://github.com/nsgo-dev/nsgo-tsx/issues)。

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/nsgo-dev/nsgo-tsx"
+	"github.com/nsgo-dev/nsgo-tsx/pkg/tsx"
 )
 
 // FocusLog keeps the focus sessions in Go; TSX makes one with new.

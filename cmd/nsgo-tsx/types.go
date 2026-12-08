@@ -57,7 +57,7 @@ import (
 	"path/filepath"
 
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/nsgo-dev/nsgo-tsx"
+	"github.com/nsgo-dev/nsgo-tsx/pkg/tsx"
 )
 
 func init() {
@@ -135,7 +135,7 @@ func writeTypes(ctx context.Context, req *toolplugin.Request, theme string) erro
 func writeModuleTypes(ctx context.Context, req *toolplugin.Request, theme string) error {
 	var imports strings.Builder
 	for _, m := range tsxModules {
-		imports.WriteString("\t_ \"" + tsxPath + "/" + m + "\"\n")
+		imports.WriteString("\t_ \"" + tsxPkgPrefix + "/" + m + "\"\n")
 	}
 	src := strings.Replace(typesInit, "import (\n", "import (\n"+imports.String(), 1) + "\nfunc main() {}\n"
 	dir := filepath.Join(req.Cache, "typesmain")

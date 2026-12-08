@@ -1,7 +1,7 @@
 package main
 
 import (
-	tsxui "github.com/nsgo-dev/nsgo-tsx/ui"
+	tsxui "github.com/nsgo-dev/nsgo-tsx/pkg/ui"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 )

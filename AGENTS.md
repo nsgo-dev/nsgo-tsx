@@ -22,7 +22,7 @@ NSGo TSX runs apps written in TSX on NSGo, a cross-platform native UI engine in 
 
 ## Verification
 
-Run `go tool nsgo check` and `go tool nsgo test` from the repository root, never `go vet` or `go test` directly. The root covers the module's packages; an example's TSX is type-checked and its `*.test.tsx` run only from its own directory, where its `nsgo.yaml` enables the plugin. Name the targets a change touches in one `go tool nsgo check -target a,b -jobs n`; `check.yml` vets every target TSX runs on. Run the web suites with `go tool nsgo test -target web`, one directory a run, on `./internal/js`, `.` and `./pkg` when changing the runtime or the page's engine.
+Run `go tool nsgo check` and `go tool nsgo test` from the repository root, never `go vet` or `go test` directly. The root covers the module's packages; an example's TSX is type-checked and its `*.test.tsx` run only from its own directory, where its `nsgo.yaml` enables the plugin. Name the targets a change touches in one `go tool nsgo check -target a,b -jobs n`; `check.yml` vets every target TSX runs on. Run the web suites with `go tool nsgo test -target web`, one directory a run, on `./internal/js`, `./pkg/tsx` and `./pkg/nsgopkg` when changing the runtime or the page's engine.
 
 ## Documentation
 

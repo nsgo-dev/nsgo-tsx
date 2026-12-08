@@ -34,7 +34,7 @@ import (
 	"embed"
 
 	"github.com/nsgo-dev/nsgo"
-	tsxc "github.com/nsgo-dev/nsgo-tsx/compiler"
+	tsxc "github.com/nsgo-dev/nsgo-tsx/pkg/compiler"
 )
 
 //go:embed *.tsx
@@ -266,7 +266,7 @@ func TestTSXTestsWithoutGoFiles(t *testing.T) {
 	got := resp.Files[0].Content
 	for _, want := range []string{
 		"package main",
-		`_ "github.com/nsgo-dev/nsgo-tsx/ui"`,
+		`_ "github.com/nsgo-dev/nsgo-tsx/pkg/ui"`,
 		"func TestMain(m *testing.M) { nsgotest.Main(m) }",
 		"tsxtest.Run(t, appFiles)",
 	} {

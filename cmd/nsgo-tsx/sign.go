@@ -16,12 +16,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nsgo-dev/nsgo-tsx/bundler"
-	"github.com/nsgo-dev/nsgo-tsx/pkg"
+	"github.com/nsgo-dev/nsgo-tsx/pkg/bundler"
+	"github.com/nsgo-dev/nsgo-tsx/pkg/nsgopkg"
 	"github.com/nsgo-dev/nsgo/project"
 )
 
-// Signed packages (nsgo-tsx/pkg), as nsgo tsx's commands: keygen prints keys, certify has a root certify a release key, publish compiles an app and signs it, or signs a package again, verify checks one and revoke has a root sign a revocation list. Secret keys come from the environment alone, never a file or a flag: NSGO_ROOT_KEY for a root's, NSGO_RELEASE_KEY for a release key's.
+// Signed packages (nsgo-tsx/pkg/nsgopkg), as nsgo tsx's commands: keygen prints keys, certify has a root certify a release key, publish compiles an app and signs it, or signs a package again, verify checks one and revoke has a root sign a revocation list. Secret keys come from the environment alone, never a file or a flag: NSGO_ROOT_KEY for a root's, NSGO_RELEASE_KEY for a release key's.
 
 // packageExt is a package's file extension.
 const packageExt = ".nsgopkg"
@@ -140,13 +140,13 @@ func warn(format string, args ...any)   { fmt.Fprintf(stderr, "warn "+format+"\n
 
 // keygen prints a key pair on standard output and writes nothing: the public key for a flag or an app's code, the secret one for the user to keep and set in the environment.
 func keygen() error {
-	key, err := pkg.GenerateKey()
+	key, err := nsgopkg.GenerateKey()
 	if err != nil {
 		return err
 	}
 	pub := key.Public().(ed25519.PublicKey)
-	fmt.Fprintf(stdout, "public: %s\nsecret: %s\n", pkg.EncodePublicKey(pub), pkg.EncodeSecretKey(key))
-	done("made key %s: keep the secret one out of the repository and give it in NSGO_ROOT_KEY or NSGO_RELEASE_KEY", pkg.KeyID(pub))
+	fmt.Fprintf(stdout, "public: %s\nsecret: %s\n", nsgopkg.EncodePublicKey(pub), nsgopkg.EncodeSecretKey(key))
+	done("made key %s: keep the secret one out of the repository and give it in NSGO_ROOT_KEY or NSGO_RELEASE_KEY", nsgopkg.KeyID(pub))
 	return nil
 }
 
@@ -164,7 +164,7 @@ func certify(o certifyOptions) error {
 	if err != nil {
 		return err
 	}
-	release, err := pkg.DecodePublicKey(o.key)
+	release, err := nsgopkg.DecodePublicKey(o.key)
 	if err != nil {
 		return fmt.Errorf("-key: %w", err)
 	}
@@ -172,7 +172,7 @@ func certify(o certifyOptions) error {
 		return errors.New("-days is 1 or more")
 	}
 	from := time.Now()
-	cert, err := pkg.Certify(root, release, splitList(o.apps), from, from.AddDate(0, 0, o.days))
+	cert, err := nsgopkg.Certify(root, release, splitList(o.apps), from, from.AddDate(0, 0, o.days))
 	if err != nil {
 		return err
 	}
@@ -182,7 +182,7 @@ func certify(o certifyOptions) error {
 	if err := writeJSON(o.out, cert); err != nil {
 		return err
 	}
-	done("certified key %s for %s until %s: %s", pkg.KeyID(release), o.apps, from.AddDate(0, 0, o.days).Format(time.DateOnly), rel(o.out))
+	done("certified key %s for %s until %s: %s", nsgopkg.KeyID(release), o.apps, from.AddDate(0, 0, o.days).Format(time.DateOnly), rel(o.out))
 	return nil
 }
 
@@ -203,7 +203,7 @@ func publish(o publishOptions, path string) error {
 	if err != nil {
 		return err
 	}
-	cert, err := pkg.ParseCertificate(certData)
+	cert, err := nsgopkg.ParseCertificate(certData)
 	if err != nil {
 		return fmt.Errorf("%s: %w", rel(o.cert), err)
 	}
@@ -218,7 +218,7 @@ func publish(o publishOptions, path string) error {
 		if err != nil {
 			return err
 		}
-		if data, err = pkg.Resign(data, key, cert); err != nil {
+		if data, err = nsgopkg.Resign(data, key, cert); err != nil {
 			return err
 		}
 		return writePackage(o.out, data, "signed again")
@@ -245,12 +245,12 @@ func publish(o publishOptions, path string) error {
 	if err != nil {
 		return err
 	}
-	app := pkg.App{ID: cfg.ID, Name: cfg.Name, Version: cfg.Version, Build: uint64(cfg.VersionCode())}
-	contents := pkg.Contents{App: app, Source: source, MinRuntime: o.minRuntime, Extra: extra}
+	app := nsgopkg.App{ID: cfg.ID, Name: cfg.Name, Version: cfg.Version, Build: uint64(cfg.VersionCode())}
+	contents := nsgopkg.Contents{App: app, Source: source, MinRuntime: o.minRuntime, Extra: extra}
 	if caps := s.Capabilities.Capabilities; caps != nil {
 		contents.Capabilities = *caps
 	}
-	data, err := pkg.Build(contents, key, cert)
+	data, err := nsgopkg.Build(contents, key, cert)
 	if err != nil {
 		return err
 	}
@@ -304,15 +304,15 @@ func verifyPackage(o verifyOptions, path string) error {
 	if err != nil {
 		return err
 	}
-	var info *pkg.Info
+	var info *nsgopkg.Info
 	if o.roots == "" {
-		if info, err = pkg.Inspect(data); err != nil {
+		if info, err = nsgopkg.Inspect(data); err != nil {
 			return err
 		}
 	} else {
-		trust := pkg.NewTrust()
+		trust := nsgopkg.NewTrust()
 		for _, r := range splitList(o.roots) {
-			root, err := pkg.DecodePublicKey(r)
+			root, err := nsgopkg.DecodePublicKey(r)
 			if err != nil {
 				return fmt.Errorf("-root: %w", err)
 			}
@@ -380,12 +380,12 @@ func writeManifest(o manifestOptions, path string) error {
 	if err != nil {
 		return err
 	}
-	info, err := pkg.Inspect(data)
+	info, err := nsgopkg.Inspect(data)
 	if err != nil {
 		return fmt.Errorf("%s: %w", rel(path), err)
 	}
 	now := time.Now()
-	m := pkg.Manifest{
+	m := nsgopkg.Manifest{
 		AppID:          info.App.ID,
 		Version:        info.App.Version,
 		Build:          info.App.Build,
@@ -401,7 +401,7 @@ func writeManifest(o manifestOptions, path string) error {
 	if o.days > 0 {
 		m.ExpiresAt = now.AddDate(0, 0, o.days).Unix()
 	}
-	var signed pkg.Signed
+	var signed nsgopkg.Signed
 	if o.cert != "" {
 		key, err := envSecretKey("NSGO_RELEASE_KEY")
 		if err != nil {
@@ -411,11 +411,11 @@ func writeManifest(o manifestOptions, path string) error {
 		if err != nil {
 			return err
 		}
-		cert, err := pkg.ParseCertificate(certData)
+		cert, err := nsgopkg.ParseCertificate(certData)
 		if err != nil {
 			return fmt.Errorf("%s: %w", rel(o.cert), err)
 		}
-		signed, err = pkg.SignManifestWithCert(key, cert, m)
+		signed, err = nsgopkg.SignManifestWithCert(key, cert, m)
 		if err != nil {
 			return err
 		}
@@ -424,7 +424,7 @@ func writeManifest(o manifestOptions, path string) error {
 		if err != nil {
 			return err
 		}
-		signed, err = pkg.SignManifest(root, m)
+		signed, err = nsgopkg.SignManifest(root, m)
 		if err != nil {
 			return err
 		}
@@ -453,9 +453,9 @@ func verifyManifest(o verifyOptions, path string) error {
 	if err != nil {
 		return err
 	}
-	trust := pkg.NewTrust()
+	trust := nsgopkg.NewTrust()
 	for _, r := range splitList(o.roots) {
-		root, err := pkg.DecodePublicKey(r)
+		root, err := nsgopkg.DecodePublicKey(r)
 		if err != nil {
 			return fmt.Errorf("-root: %w", err)
 		}
@@ -474,7 +474,7 @@ func verifyManifest(o verifyOptions, path string) error {
 	if err != nil {
 		return err
 	}
-	s, _ := pkg.ParseSigned(data)
+	s, _ := nsgopkg.ParseSigned(data)
 	done("verified manifest, signed by key %s", s.Signer)
 	detail("app %s %s build %d", m.AppID, m.Version, m.Build)
 	detail("published %s, for runtime %s or newer", time.Unix(m.PublishedAt, 0).Format(time.DateTime), m.MinRuntime)
@@ -524,7 +524,7 @@ func revoke(o revokeOptions) error {
 		packages = append(packages, p)
 	}
 	keys := splitList(o.keys)
-	list, err := pkg.Revoke(root, o.sequence, notAfter, keys, packages)
+	list, err := nsgopkg.Revoke(root, o.sequence, notAfter, keys, packages)
 	if err != nil {
 		return err
 	}
@@ -544,19 +544,19 @@ func envSecretKey(name string) (ed25519.PrivateKey, error) {
 	if text == "" {
 		return nil, fmt.Errorf("%s holds no secret key; set it to the secret key nsgo tsx keygen prints", name)
 	}
-	key, err := pkg.DecodeSecretKey(text)
+	key, err := nsgopkg.DecodeSecretKey(text)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	return key, nil
 }
 
-func readRevocations(path string) (*pkg.Revocations, error) {
+func readRevocations(path string) (*nsgopkg.Revocations, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	list, err := pkg.ParseRevocations(data)
+	list, err := nsgopkg.ParseRevocations(data)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", rel(path), err)
 	}

@@ -92,7 +92,7 @@ You need Go and, for Apple's targets, Xcode. From the repository root:
 ```sh
 go tool nsgo check
 go tool nsgo test
-go tool nsgo test -target web .   # also ./internal/js and ./pkg, one directory a run
+go tool nsgo test -target web ./pkg/tsx   # also ./internal/js and ./pkg/nsgopkg, one directory a run
 ```
 
 An example's TSX is checked and tested from its own directory (`cd examples/tasks && go tool nsgo test`). Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing code and [AGENTS.md](AGENTS.md) for how we work. Report bugs and propose changes in [issues](https://github.com/nsgo-dev/nsgo-tsx/issues).

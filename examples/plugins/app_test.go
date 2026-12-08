@@ -14,9 +14,9 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/nsgo-dev/nsgo-tsx"
-	"github.com/nsgo-dev/nsgo-tsx/bundler"
-	"github.com/nsgo-dev/nsgo-tsx/pkg"
+	"github.com/nsgo-dev/nsgo-tsx/pkg/bundler"
+	"github.com/nsgo-dev/nsgo-tsx/pkg/nsgopkg"
+	"github.com/nsgo-dev/nsgo-tsx/pkg/tsx"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -54,11 +54,11 @@ func TestInstallsWhole(t *testing.T) {
 		t.Skip("the web has no files: it installs in memory")
 	}
 	dir := t.TempDir()
-	p, err := pkg.Inspect(greeter)
+	p, err := nsgopkg.Inspect(greeter)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := install(dir, &pkg.Package{Info: *p}, greeter); err != nil {
+	if err := install(dir, &nsgopkg.Package{Info: *p}, greeter); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := os.ReadFile(filepath.Join(dir, "dev.oneo.nsgo.plugins.greeter.nsgopkg")); err != nil || !bytes.Equal(b, greeter) {
@@ -74,11 +74,11 @@ func TestReportsAcceptanceWriteFailure(t *testing.T) {
 		t.Skip("the web stores trust without files and refuses isolated packages")
 	}
 	dir := t.TempDir()
-	trust, err := pkg.OpenTrust(dir)
+	trust, err := nsgopkg.OpenTrust(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	root, err := pkg.DecodePublicKey(rootKey)
+	root, err := nsgopkg.DecodePublicKey(rootKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestReportsAcceptanceWriteFailure(t *testing.T) {
 	app.WaitUntil(wait, func() bool {
 		return app.Exists("id:status") && strings.HasPrefix(app.Find("id:status").Text, "Refused")
 	})
-	if got := app.Find("id:status").Text; !strings.Contains(got, pkg.ErrState.Error()) {
+	if got := app.Find("id:status").Text; !strings.Contains(got, nsgopkg.ErrState.Error()) {
 		t.Fatalf("acceptance failure = %q, want a trust-state error", got)
 	}
 }
@@ -108,7 +108,7 @@ func TestHostCleanupPersistsBuild(t *testing.T) {
 	s := newSigner(t)
 	data := s.build(t, 2)
 	dir := t.TempDir()
-	trust, err := pkg.OpenTrust(dir)
+	trust, err := nsgopkg.OpenTrust(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestHostCleanupPersistsBuild(t *testing.T) {
 	app.Press("id:close")
 	app.WaitForGone("id:waves", wait)
 	// Reopen the disk state rather than reading the live Trust, whose lock could itself wait for the pending write and hide the race.
-	reopened, err := pkg.OpenTrust(dir)
+	reopened, err := nsgopkg.OpenTrust(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestHostCleanupPersistsBuild(t *testing.T) {
 }
 
 // refusal starts a host of data and returns why it refused it.
-func refusal(t *testing.T, data []byte, trust *pkg.Trust) string {
+func refusal(t *testing.T, data []byte, trust *nsgopkg.Trust) string {
 	t.Helper()
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node { return Host(cx, data, trust, "") })
 	app.WaitUntil(wait, func() bool { return strings.HasPrefix(app.Find("id:status").Text, "Refused") })
@@ -150,8 +150,8 @@ func refusal(t *testing.T, data []byte, trust *pkg.Trust) string {
 func TestRefusesATamperedPackage(t *testing.T) {
 	data := bytes.Clone(greeter)
 	data[len(data)-100] ^= 1
-	trust := pkg.NewTrust()
-	root, _ := pkg.DecodePublicKey(rootKey)
+	trust := nsgopkg.NewTrust()
+	root, _ := nsgopkg.DecodePublicKey(rootKey)
 	trust.AddRoot(root)
 	if got := refusal(t, data, trust); !strings.Contains(got, "signature") {
 		t.Fatal(got)
@@ -161,7 +161,7 @@ func TestRefusesATamperedPackage(t *testing.T) {
 // signer signs builds of the plugin with a root of a test's own.
 type signer struct {
 	root, release ed25519.PrivateKey
-	cert          *pkg.Certificate
+	cert          *nsgopkg.Certificate
 	source        string
 }
 
@@ -173,9 +173,9 @@ func newSigner(t *testing.T) *signer {
 		t.Fatal(err)
 	}
 	s := &signer{source: code}
-	s.root, _ = pkg.GenerateKey()
-	s.release, _ = pkg.GenerateKey()
-	s.cert, err = pkg.Certify(s.root, s.release.Public().(ed25519.PublicKey), []string{"dev.oneo.nsgo.plugins.*"}, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	s.root, _ = nsgopkg.GenerateKey()
+	s.release, _ = nsgopkg.GenerateKey()
+	s.cert, err = nsgopkg.Certify(s.root, s.release.Public().(ed25519.PublicKey), []string{"dev.oneo.nsgo.plugins.*"}, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,15 +184,15 @@ func newSigner(t *testing.T) *signer {
 
 func (s *signer) build(t *testing.T, build uint64) []byte {
 	t.Helper()
-	data, err := pkg.Build(pkg.Contents{App: pkg.App{ID: "dev.oneo.nsgo.plugins.greeter", Build: build}, Source: s.source}, s.release, s.cert)
+	data, err := nsgopkg.Build(nsgopkg.Contents{App: nsgopkg.App{ID: "dev.oneo.nsgo.plugins.greeter", Build: build}, Source: s.source}, s.release, s.cert)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return data
 }
 
-func (s *signer) trust() *pkg.Trust {
-	t := pkg.NewTrust()
+func (s *signer) trust() *nsgopkg.Trust {
+	t := nsgopkg.NewTrust()
 	t.AddRoot(s.root.Public().(ed25519.PublicKey))
 	return t
 }
@@ -205,7 +205,7 @@ func TestRefusesARevokedPackage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	list, err := pkg.Revoke(s.root, 1, time.Time{}, []string{p.KeyID}, nil)
+	list, err := nsgopkg.Revoke(s.root, 1, time.Time{}, []string{p.KeyID}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +222,7 @@ func TestRefusesAnOlderBuild(t *testing.T) {
 		t.Skip("the web refuses to run the package, so no build is accepted")
 	}
 	s := newSigner(t)
-	trust, err := pkg.OpenTrust(t.TempDir())
+	trust, err := nsgopkg.OpenTrust(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,8 +271,8 @@ mount(() => <View style={{ flex: 1 }}>
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := pkg.Build(pkg.Contents{App: pkg.App{ID: "dev.oneo.nsgo.plugins.web", Build: 1}, Source: code,
-		Capabilities: pkg.Capabilities{WebView: &pkg.WebView{Hosts: []string{"example.com"}}}}, s.release, s.cert)
+	data, err := nsgopkg.Build(nsgopkg.Contents{App: nsgopkg.App{ID: "dev.oneo.nsgo.plugins.web", Build: 1}, Source: code,
+		Capabilities: nsgopkg.Capabilities{WebView: &nsgopkg.WebView{Hosts: []string{"example.com"}}}}, s.release, s.cert)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +291,7 @@ mount(() => <View style={{ flex: 1 }}>
 }
 
 func TestDescribePermissions(t *testing.T) {
-	lines := describe(pkg.Capabilities{Permissions: []string{"camera", "microphone"}})
+	lines := describe(nsgopkg.Capabilities{Permissions: []string{"camera", "microphone"}})
 	if !slices.Contains(lines, "ask for permissions: camera, microphone") {
 		t.Fatalf("describe = %v", lines)
 	}

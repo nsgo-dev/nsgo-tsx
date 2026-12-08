@@ -2,7 +2,7 @@
 
 How an app delivers TSX it downloads: the package format, keys, certificates, revocation and the trust store, the plugin's commands that sign them, and what the stores allow.
 
-`pkg` ports `nsh-package` on `crypto/ed25519` and `crypto/sha256` alone, so the TSX plugin links it; its package documentation holds the format, the trust model and how the format evolves. It is for code an app downloads: its own screens delivered anew, or plugins. Where packages come from, an update server or a store, is the app's; `examples/plugins` asks the user to grant a package's capabilities and installs it whole.
+`pkg/nsgopkg` ports `nsh-package` on `crypto/ed25519` and `crypto/sha256` alone, so the TSX plugin links it; its package documentation holds the format, the trust model and how the format evolves. It is for code an app downloads: its own screens delivered anew, or plugins. Where packages come from, an update server or a store, is the app's; `examples/plugins` asks the user to grant a package's capabilities and installs it whole.
 
 - **Keys.** An offline root certifies release keys for app IDs (`*`, `com.example.*` or an ID) and a time; packages carry their release key's certificate, so release keys rotate without app updates. Signatures are over a context per kind, a zero byte and the message's SHA-256.
 - **Packages** (`.nsgopkg`): a JSON header (the app's ID, name, version and build, the minimum runtime, the signing time, the certificate, the capabilities, a file table with SHA-256s, `critical`), the files, and the release key's signature of all before it.
@@ -11,7 +11,7 @@ How an app delivers TSX it downloads: the package format, keys, certificates, re
 - **Capabilities** are configured under the TSX plugin's `capabilities` key in `nsgo.yaml` in snake case (`ParseCapabilities`), read strictly by the plugin and leniently by runtimes.
 
   An unknown capability is not granted and an unknown key inside one drops it, so older runtimes never widen access. The signer names `capabilities` in `critical`, so a runtime that does not understand them refuses the package; a package without capabilities is granted none.
-- **Runtime versions.** `pkg.RuntimeVersion` is the NSGo release it ships in, 0.2.0. A package names the oldest runtime it runs on, by default the signing tool's.
+- **Runtime versions.** `nsgopkg.RuntimeVersion` is the NSGo release it ships in, 0.2.0. A package names the oldest runtime it runs on, by default the signing tool's.
 
   A package runs on every later runtime, so once TSX ships nothing its modules expose is removed or renamed, as NSH's `compatibility.md` rules.
 - **Verifying.** `Trust.Verify` checks the certificate chain, root revocation lists, signature, app ID, signing time (never current time, so packages outlive certificates), minimum runtime, file hashes and build floor.
@@ -28,17 +28,17 @@ How an app delivers TSX it downloads: the package format, keys, certificates, re
 
   Its keys share their text form with update keys (`updater/updatekey`), so a key either prints reads in both, but each signs only its own: `nsgo keygen` prints update keys, `nsgo tsx keygen` packages'.
 
-Applications can sign their own JSON documents with `pkg.SignDocument` and verify them with `Signed.Open`, the envelope certificates and revocation lists use (`keys.go`): the body's exact JSON bytes in base64, so no canonical form is needed, the signer's key ID, which only picks the key, and an Ed25519 signature over the context, a zero byte and the body's SHA-256. An app's contexts start with `app:` and hold no zero byte, which none of NSGo's three does, so neither passes for the other.
+Applications can sign their own JSON documents with `nsgopkg.SignDocument` and verify them with `Signed.Open`, the envelope certificates and revocation lists use (`keys.go`): the body's exact JSON bytes in base64, so no canonical form is needed, the signer's key ID, which only picks the key, and an Ed25519 signature over the context, a zero byte and the body's SHA-256. An app's contexts start with `app:` and hold no zero byte, which none of NSGo's three does, so neither passes for the other.
 
 `Open` decodes strictly and trusts exactly the keys it is given; a key of the wrong length verifies nothing rather than panicking in `ed25519.Verify`. Unlike packages and revocation lists, a document carries no build or sequence a `Trust` keeps, so refusing an older one is the app's, from its body.
 
 ## OTA updates
 
-Pure-TSX over-the-air updates build on signed packages and `pkg.SignDocument` without native binary changes or platform-specific updaters (`pkg/manifest.go`, `ota/`):
+Pure-TSX over-the-air updates build on signed packages and `nsgopkg.SignDocument` without native binary changes or platform-specific updaters (`pkg/nsgopkg/manifest.go`, `pkg/ota/`):
 
-- **Signed manifests** (`pkg.Manifest`, context `app:nsgo-ota-v1`): describe the available `.nsgopkg` and are signed by a root key (`pkg.SignManifest`) or certified release key (`pkg.SignManifestWithCert`).
+- **Signed manifests** (`nsgopkg.Manifest`, context `app:nsgo-ota-v1`): describe the available `.nsgopkg` and are signed by a root key (`nsgopkg.SignManifest`) or certified release key (`nsgopkg.SignManifestWithCert`).
 
-  `pkg.OpenManifest` and `Trust.VerifyManifest` verify signatures, expiry and release-key revocations.
+  `nsgopkg.OpenManifest` and `Trust.VerifyManifest` verify signatures, expiry and release-key revocations.
 - **Staging** (`ota.Client.CheckAndInstall`): verifies the manifest, enforces channel, app ID, bad-hash history and monotonic build floor, downloads and verifies the `.nsgopkg`, and atomically stages it as `pending` without hot-replacing the running process.
 - **Trial and rollback**: on next start, `Prepare` promotes `pending` to `trial` before running code; `ConfirmHealthy` calls `Trust.Accept` and promotes `trial` to `current`.
 
@@ -47,7 +47,7 @@ Pure-TSX over-the-air updates build on signed packages and `pkg.SignDocument` wi
 
 ## Commands
 
-The TSX plugin's commands (`nsgo tsx <command>`, `cmd/nsgo-tsx/sign.go`) drive `pkg`; NSGo's `nsgo publish` keeps store uploads. Public keys are base64 text in flags and app code; secret keys are read only from environment variables (`NSGO_ROOT_KEY`, `NSGO_RELEASE_KEY`), never files.
+The TSX plugin's commands (`nsgo tsx <command>`, `cmd/nsgo-tsx/sign.go`) drive `pkg/nsgopkg`; NSGo's `nsgo publish` keeps store uploads. Public keys are base64 text in flags and app code; secret keys are read only from environment variables (`NSGO_ROOT_KEY`, `NSGO_RELEASE_KEY`), never files.
 
 | Command | Role |
 | --- | --- |

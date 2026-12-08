@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo-tsx/internal/js"
-	"github.com/nsgo-dev/nsgo-tsx/websrc"
+	"github.com/nsgo-dev/nsgo-tsx/pkg/websrc"
 )
 
 func TestSetPromiseReactionHooks(t *testing.T) {

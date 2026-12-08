@@ -63,7 +63,7 @@ plugins:
 
 ## 组件与模块
 
-TSX 从 `nsgo` 导入基本元素，从 `nsgo/base` 导入 `base` 的组件，从 `nsgo/gamepad` 读取游戏手柄（签名包需声明 `gamepad` 权限），从 `nsgo/audio` 加载音效（需声明 `audio` 权限），从 `nsgo/updater` 检查与管理应用更新（`checkForUpdate`、`checkInBackground`、`checkDaily`、`capability`、`status`、`setAutomaticChecks`、`setAutomaticDownloads` 与 `setChannel`，沙箱默认不可导入，需通过 `Sandbox.Modules` 放行）；应用导入 `github.com/nsgo-dev/nsgo-tsx/ui` 后，还能从 `nsgo/ui` 导入 `ui` 的组件；[`examples/gallery`](../../examples/gallery) 展示了这些组件。
+TSX 从 `nsgo` 导入基本元素，从 `nsgo/base` 导入 `base` 的组件，从 `nsgo/gamepad` 读取游戏手柄（签名包需声明 `gamepad` 权限），从 `nsgo/audio` 加载音效（需声明 `audio` 权限），从 `nsgo/updater` 检查与管理应用更新（`checkForUpdate`、`checkInBackground`、`checkDaily`、`capability`、`status`、`setAutomaticChecks`、`setAutomaticDownloads` 与 `setChannel`，沙箱默认不可导入，需通过 `Sandbox.Modules` 放行）；应用导入 `github.com/nsgo-dev/nsgo-tsx/pkg/ui` 后，还能从 `nsgo/ui` 导入 `ui` 的组件；[`examples/gallery`](../../examples/gallery) 展示了这些组件。
 
 要使用 Mermaid 图表，在 Go 宿主中副作用导入 `github.com/nsgo-dev/nsgo-diagram/tsx`，它会把 `Diagram` 加到模块 `nsgo-diagram`；[NSGo Diagram](https://github.com/nsgo-dev/nsgo-diagram) 说明了如何在 TextView 的 `plugins` 中使用它。
 
@@ -129,7 +129,7 @@ nsgo tsx verify -root <根公钥> plugin/dist/Plugin-1.0.0.nsgopkg
 应用信任写在代码里的根公钥，在引擎协程之外验证包，再用 `tsx.View` 在沙箱中把它显示在自己的视图旁。包只能通过视图给它的 host 通道访问应用，并拥有应用存储和机密中属于自己的一部分：
 
 ```go
-trust, err := pkg.OpenTrust(filepath.Join(cx.DataDir(), "trust"))
+trust, err := nsgopkg.OpenTrust(filepath.Join(cx.DataDir(), "trust"))
 trust.AddRoot(root)
 p, err := trust.Verify(data) // 拒绝被篡改、已吊销和更旧的构建
 channel := core.NewHost()
@@ -139,11 +139,11 @@ core.Catch{Try: view.Render, Fallback: failed}
 trust.Accept(p) // 运行之后，更旧的构建会被拒绝
 ```
 
-`Sandbox.Grant` 让它得到比声明更少的权限，`Sandbox.Limits` 设置其他时间预算和配额，`Sandbox.Modules` 给它 NSGo 自带之外的 Go 函数和组件。它的快捷键、返回处理器和导航栈只在键盘焦点位于它的视图内时生效；它自己移动焦点（`focus()`、`autoFocus`、`Keyboard.dismiss`、`setAccessibilityFocus`）也只在焦点已在其中、或响应用户在其中的按压时才生效。它显示在自己的视图中，这个视图占满且不超出父视图给它的空间，并裁剪它的内容，菜单、弹出框和提示也在其中；放在滚动视图中时，用一个视图包住它，它才会按内容的高度显示。它的对话框、警告框、上下文菜单和读屏播报也只按同样的规则显示；即使它不移除自己的对话框，返回也会关闭它。`View.Export` 指定包的入口模块导出的一个组件，显示它而不是入口挂载的根，此时入口的 `mount` 既不渲染也不运行它的组件，并把 `View.Props` 作为它的 props；`View.Props` 是可以 JSON 编码的 map，每个视图各得一份副本。这样一个包能提供多个视图，各有自己的状态，权限和限额都相同；导出不存在时以 `tsx.ErrNoViewExport` panic，导出的不是函数时以 `tsx.ErrViewExportNotComponent` panic。入口导出函数的包是函数型插件：`tsx.Load(cx, p, tsx.Sandbox{})` 在调用方的 goroutine 上同步运行它而不显示，要求 `cx` 属于一个视图树，否则返回 `tsx.ErrNoTree`；入口模块加载时抛出错误则返回这个错误，`Plugin.Call` 调用这些函数。`nsgo dev -plugin tsx.limits=default` 像这样的视图一样运行应用（[TSX 插件](#tsx-插件)），`nsgo tsx revoke` 签署吊销发布密钥和包的列表，供 `Trust.UpdateRevocations` 使用。[`examples/plugins`](../../examples/plugins) 会请用户授予包声明的权限，再安装并运行它。`Limits.Memory`（默认 64 MiB）在原生平台上限制包的 JavaScript 在运行时启动时已占用的内存之外所保留的内存，对象、闭包、字符串、数组和缓冲区一视同仁。插件 `limits` 中的 `memory=<bytes>` 可调整预算，`memory=0` 关闭限制。超出预算时，引擎会从包的全局对象和宿主持有的值出发测量仍可达的内存，保留过多的包会以 `ERR_NSH_QUOTA_EXCEEDED`、资源 `memory` 停止。事先知道分配大小的内置函数（如 `new ArrayBuffer`、类型化数组或 `repeat`）则改为抛出可捕获的 `RangeError`，内置函数分配的内存在其返回后才计入。浏览器使用自己的堆。自己用 `pkg.Build` 签名包的应用，或用 `nsgo tsx publish -extra <文件>` 放入该文件内容的应用，可以把自己的元数据放进 `pkg.Contents.Extra`，例如插件要加到菜单里的项：它和包一起签名，`Verify` 原样以 `p.Extra` 返回，由应用自己解析，因此应用无需运行包的代码就能读到它。
+`Sandbox.Grant` 让它得到比声明更少的权限，`Sandbox.Limits` 设置其他时间预算和配额，`Sandbox.Modules` 给它 NSGo 自带之外的 Go 函数和组件。它的快捷键、返回处理器和导航栈只在键盘焦点位于它的视图内时生效；它自己移动焦点（`focus()`、`autoFocus`、`Keyboard.dismiss`、`setAccessibilityFocus`）也只在焦点已在其中、或响应用户在其中的按压时才生效。它显示在自己的视图中，这个视图占满且不超出父视图给它的空间，并裁剪它的内容，菜单、弹出框和提示也在其中；放在滚动视图中时，用一个视图包住它，它才会按内容的高度显示。它的对话框、警告框、上下文菜单和读屏播报也只按同样的规则显示；即使它不移除自己的对话框，返回也会关闭它。`View.Export` 指定包的入口模块导出的一个组件，显示它而不是入口挂载的根，此时入口的 `mount` 既不渲染也不运行它的组件，并把 `View.Props` 作为它的 props；`View.Props` 是可以 JSON 编码的 map，每个视图各得一份副本。这样一个包能提供多个视图，各有自己的状态，权限和限额都相同；导出不存在时以 `tsx.ErrNoViewExport` panic，导出的不是函数时以 `tsx.ErrViewExportNotComponent` panic。入口导出函数的包是函数型插件：`tsx.Load(cx, p, tsx.Sandbox{})` 在调用方的 goroutine 上同步运行它而不显示，要求 `cx` 属于一个视图树，否则返回 `tsx.ErrNoTree`；入口模块加载时抛出错误则返回这个错误，`Plugin.Call` 调用这些函数。`nsgo dev -plugin tsx.limits=default` 像这样的视图一样运行应用（[TSX 插件](#tsx-插件)），`nsgo tsx revoke` 签署吊销发布密钥和包的列表，供 `Trust.UpdateRevocations` 使用。[`examples/plugins`](../../examples/plugins) 会请用户授予包声明的权限，再安装并运行它。`Limits.Memory`（默认 64 MiB）在原生平台上限制包的 JavaScript 在运行时启动时已占用的内存之外所保留的内存，对象、闭包、字符串、数组和缓冲区一视同仁。插件 `limits` 中的 `memory=<bytes>` 可调整预算，`memory=0` 关闭限制。超出预算时，引擎会从包的全局对象和宿主持有的值出发测量仍可达的内存，保留过多的包会以 `ERR_NSH_QUOTA_EXCEEDED`、资源 `memory` 停止。事先知道分配大小的内置函数（如 `new ArrayBuffer`、类型化数组或 `repeat`）则改为抛出可捕获的 `RangeError`，内置函数分配的内存在其返回后才计入。浏览器使用自己的堆。自己用 `nsgopkg.Build` 签名包的应用，或用 `nsgo tsx publish -extra <文件>` 放入该文件内容的应用，可以把自己的元数据放进 `nsgopkg.Contents.Extra`，例如插件要加到菜单里的项：它和包一起签名，`Verify` 原样以 `p.Extra` 返回，由应用自己解析，因此应用无需运行包的代码就能读到它。
 
 将 `Sandbox.DisableStorage` 设为 `true` 可禁止通过 `nsgo` 的 `Storage` 读取或写入数据。每个方法都会抛出消息为 `tsx: Storage is disabled for this sandbox` 的 `Error`，已有数据保持不变。`Limits.Storage` 为零仍表示不限制存储字节数。
 
-应用可以用 `pkg.SignDocument` 为自己的 JSON 文档（例如插件目录）签名，再用 `Signed.Open` 验证，密钥使用 `nsgo tsx keygen` 生成的即可。每种文档使用一个带版本的独立 `app:` 上下文，例如 `app:catalog-v1`：一种文档不会被当作另一种文档，也不会被当作包、证书或吊销列表。`Open` 只信任传给它的公钥，不使用证书和吊销列表，并拒绝解码目标类型中没有的字段。信封中没有时间和序号，旧文档与新文档同样能通过验证：请在正文中放入版本或过期时间并加以检查。
+应用可以用 `nsgopkg.SignDocument` 为自己的 JSON 文档（例如插件目录）签名，再用 `Signed.Open` 验证，密钥使用 `nsgo tsx keygen` 生成的即可。每种文档使用一个带版本的独立 `app:` 上下文，例如 `app:catalog-v1`：一种文档不会被当作另一种文档，也不会被当作包、证书或吊销列表。`Open` 只信任传给它的公钥，不使用证书和吊销列表，并拒绝解码目标类型中没有的字段。信封中没有时间和序号，旧文档与新文档同样能通过验证：请在正文中放入版本或过期时间并加以检查。
 在原生平台上，嵌套超过 10,000 层的数据会让 `JSON.stringify` 和 `JSON.parse` 抛出可捕获的 `RangeError`；沿数组向下遍历的内置函数 `Array.prototype.join`、`toString`、`toLocaleString` 和 `flat`，以及数组的 `String()`，超过调用深度时也会抛出 `RangeError`，否则更深的数据会让调用卡住或让应用退出。Web 使用浏览器自己的内置函数。
 
 在原生平台上，JavaScript 调用最多嵌套 4,096 层，更深的递归会抛出可捕获的 `RangeError`。Web 使用浏览器的栈限制。
@@ -166,7 +166,7 @@ trust.Accept(p) // 运行之后，更旧的构建会被拒绝
 
 ## OTA 增量更新
 
-只变更应用 TSX 的发布版本可以作为已签名的 `.nsgopkg` 包，通过签名 OTA 清单（`pkg.Manifest`）下发到 iOS、Android、桌面端和 Web 上已安装的应用。使用 `nsgo tsx manifest`（通过 `NSGO_ROOT_KEY` 直接签名，或通过 `NSGO_RELEASE_KEY` 与 `-cert` 签名）为已发布的包生成清单，并用 `nsgo tsx verify-manifest` 校验：
+只变更应用 TSX 的发布版本可以作为已签名的 `.nsgopkg` 包，通过签名 OTA 清单（`nsgopkg.Manifest`）下发到 iOS、Android、桌面端和 Web 上已安装的应用。使用 `nsgo tsx manifest`（通过 `NSGO_ROOT_KEY` 直接签名，或通过 `NSGO_RELEASE_KEY` 与 `-cert` 签名）为已发布的包生成清单，并用 `nsgo tsx verify-manifest` 校验：
 
 ```sh
 NSGO_RELEASE_KEY=<发布私钥> nsgo tsx publish -cert release.cert .
@@ -193,7 +193,7 @@ func main() {
 }
 ```
 
-下载后的包会经过 `pkg.Trust` 校验（签名、证书、吊销列表、最低运行时版本与单调递增 build）并原子写入应用数据目录，不会热替换当前进程。下次启动时新包先进入 trial 试用模式；首帧挂载健康后（或设置 `ManualHealthConfirm` 后由宿主调用 `Client.ConfirmHealthy`）晋升为 `current` 并调用 `Trust.Accept` 提高最低接受 build 水位。若 trial 在确认健康前加载抛错或进程崩溃，客户端会自动回退到上一个 `current` 包或内置 bundle，并记录该坏包的 SHA-256 避免重复拉起。`Sandbox.Grant` 限制 OTA 包的最高权限（未设置时默认为空权限），确保 OTA 包的能力绝不超过宿主应用所授予的范围。
+下载后的包会经过 `nsgopkg.Trust` 校验（签名、证书、吊销列表、最低运行时版本与单调递增 build）并原子写入应用数据目录，不会热替换当前进程。下次启动时新包先进入 trial 试用模式；首帧挂载健康后（或设置 `ManualHealthConfirm` 后由宿主调用 `Client.ConfirmHealthy`）晋升为 `current` 并调用 `Trust.Accept` 提高最低接受 build 水位。若 trial 在确认健康前加载抛错或进程崩溃，客户端会自动回退到上一个 `current` 包或内置 bundle，并记录该坏包的 SHA-256 避免重复拉起。`Sandbox.Grant` 限制 OTA 包的最高权限（未设置时默认为空权限），确保 OTA 包的能力绝不超过宿主应用所授予的范围。
 
 ## 编辑器与测试
 
@@ -219,7 +219,7 @@ go tool nsgo test App.tsx < steps.ts
 
 NSGo 指南里为 Go 应用描述的功能，TSX 应用以同名的小驼峰属性和模块使用，例如 `HitTestAlpha` 写作 `hitTestAlpha`。TSX 不同的地方：
 
-- **终端。** 通过副作用导入 `github.com/nsgo-dev/nsgo-tsx/terminal`，把 `<Terminal>` 注册到 `nsgo/base`。属性有 `cursorBlink`、`minimumContrast`、`paddingColor`（`background`、`extend` 或 `extend-always`）、`mouseReporting`（默认 true）、`mouseScrollPrecision` 和 `mouseScrollDiscrete`；外观属性变化时会话继续运行。
+- **终端。** 通过副作用导入 `github.com/nsgo-dev/nsgo-tsx/pkg/nsgopkg/terminal`，把 `<Terminal>` 注册到 `nsgo/base`。属性有 `cursorBlink`、`minimumContrast`、`paddingColor`（`background`、`extend` 或 `extend-always`）、`mouseReporting`（默认 true）、`mouseScrollPrecision` 和 `mouseScrollDiscrete`；外观属性变化时会话继续运行。
 - **终端动作。** 响应式的 `keybinds` 和 `rightClickAction` 属性更新视图并保留会话。动作使用 Ghostty 的名称，例如 `increase_font_size`；右键策略为 `context-menu`、`paste`、`copy`、`copy-or-paste` 和 `ignore`。`menuClass`、`menuStyle`、`menuItemClass` 和 `menuItemStyle` 设置菜单样式；样式函数、`MenuItemLeading` 和 `ui/terminal` 仅限 Go。
 - **网页。** 从 `nsgo/web` 导入 `Head`，写 `<Head title={title()} description="你保存的笔记" />`，它会更新运行中的文档。需要静态 HTML 预览时，在站点部署中预渲染各个 URL。
 - **Web view。** `injectedJavaScriptBeforeContentLoaded` 变化时，同一个 web view 带着新脚本重新加载来源；`injectedJavaScript` 变化时，会像 `userAgent`、`userAgentSuffix` 或 `mobile` 变化时一样换成新的 web view。在 HarmonyOS 上，任一注入脚本变化都会换成新的 web view。

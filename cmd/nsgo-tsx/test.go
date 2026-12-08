@@ -88,12 +88,12 @@ func tests(req *toolplugin.Request) (*toolplugin.Response, error) {
 		resp.Tests = []string{stepsTest}
 	}
 	var thirdParty, testMain string
-	thirdParty = "\t\"github.com/nsgo-dev/nsgo-tsx/tsxtest\""
+	thirdParty = "\t\"" + tsxPkgPrefix + "/tsxtest\""
 	if !hasGo {
 		var imports strings.Builder
 		imports.WriteString(thirdParty)
 		for _, m := range tsxModules {
-			imports.WriteString("\n\t_ \"" + tsxPath + "/" + m + "\"")
+			imports.WriteString("\n\t_ \"" + tsxPkgPrefix + "/" + m + "\"")
 		}
 		thirdParty = imports.String()
 	}

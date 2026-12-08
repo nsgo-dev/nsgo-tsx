@@ -5,14 +5,14 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/nsgo-dev/nsgo-tsx/pkg"
+	"github.com/nsgo-dev/nsgo-tsx/pkg/nsgopkg"
 	"github.com/nsgo-dev/nsgo/project"
 	"github.com/nsgo-dev/nsgo/toolplugin"
 )
 
 // capabilities is the capabilities setting: what the app's TSX may reach once signed into a package (nsgo tsx publish), and under nsgo dev within limits. YAML's keys are snake_case (open_url, status_bar, path_prefixes), the package's camelCase; it is read strictly, so a capability this runtime does not know is refused.
 type capabilities struct {
-	*pkg.Capabilities
+	*nsgopkg.Capabilities
 }
 
 func (c *capabilities) UnmarshalJSON(data []byte) error {
@@ -28,7 +28,7 @@ func (c *capabilities) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return fmt.Errorf("capabilities: %w", err)
 	}
-	caps, _, err := pkg.ParseCapabilities(data, true)
+	caps, _, err := nsgopkg.ParseCapabilities(data, true)
 	if err != nil {
 		return err
 	}
@@ -84,7 +84,7 @@ func appSettings(cfg *project.Config) (settings, error) {
 }
 
 // describeCapabilities lists what c grants, a line each.
-func describeCapabilities(c pkg.Capabilities) []string {
+func describeCapabilities(c nsgopkg.Capabilities) []string {
 	var out []string
 	if n := c.Network; n != nil {
 		for _, h := range n.Hosts {

@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/nsgo-dev/nsgo-tsx"
+	"github.com/nsgo-dev/nsgo-tsx/pkg/tsx"
 )
 
 // demoSession stands in for a remote shell, as an SSH session would be
