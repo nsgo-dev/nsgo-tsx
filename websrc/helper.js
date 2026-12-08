@@ -4,7 +4,8 @@
   const goKey = Symbol("nsgo.go"), panicKey = Symbol("nsgo.panic");
   const reg = new FinalizationRegistry((id) => release(id));
   const IntrinsicError = Error;
-  let thrown, caller;
+  const origThen = Promise.prototype.then;
+  let thrown, caller, turnEnter, turnLeave;
   const fn = (id) => {
     const f = function (...a) {
       const r = dispatch(id, this, new.target, ...a);
@@ -52,7 +53,25 @@
     goObject: (proto, id) => { const o = Object.create(proto); Object.defineProperty(o, goKey, { value: id }); reg.register(o, id); return o; },
     goID: (o) => (typeof o === "object" || typeof o === "function") && o !== null ? o[goKey] : undefined,
     newPromise: () => { let res, rej; const p = new Promise((a, b) => { res = a; rej = b; }); return [p, res, rej]; },
-    track: (p, cb) => { p.then((v) => { cb(1, v); }, (e) => { cb(2, e); }); },
+    track: (p, cb) => { origThen.call(p, (v) => { cb(1, v); }, (e) => { cb(2, e); }); },
+    trackPromiseReactions: (enter, leave) => {
+      turnEnter = enter;
+      turnLeave = leave;
+      const wrap = (fn) => typeof fn === "function" ? function (...a) {
+        let entered = false;
+        if (turnEnter) { turnEnter(); entered = true; }
+        try { return Reflect.apply(fn, this, a); } finally { if (entered && turnLeave) turnLeave(); }
+      } : fn;
+      Object.defineProperty(Promise.prototype, "then", {
+        value: function then(onFulfilled, onRejected) {
+          return Reflect.apply(origThen, this, [wrap(onFulfilled), wrap(onRejected)]);
+        },
+        writable: true,
+        enumerable: false,
+        configurable: true,
+      });
+    },
+    clearPromiseReactionHooks: () => { turnEnter = undefined; turnLeave = undefined; },
     run: (src) => ev(src),
     kind: (o) => {
       if (typeof o === "function") return 1;

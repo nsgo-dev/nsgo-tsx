@@ -21,3 +21,38 @@ func (r *runtime) attachEngine() {
 	})
 	r.cx.Cleanup(r.vm.Close)
 }
+
+// attachAsyncTiming instruments Promise.prototype.then in the browser realm so
+// promise reactions and queueMicrotask callbacks are attributed to this
+// runtime's JSTime and EngineTime.
+func (r *runtime) attachAsyncTiming() {
+	type turnState struct {
+		end     func()
+		clocked bool
+	}
+	var stack []turnState
+	js.SetPromiseReactionHooks(r.vm, func() {
+		if r.stoppedErr() != nil || r.cx.Disposed() {
+			stack = append(stack, turnState{})
+			return
+		}
+		var st turnState
+		st.end = r.cx.BeginWork()
+		if r.clock != nil {
+			st.clocked = r.clock.enter()
+		}
+		stack = append(stack, st)
+	}, func() {
+		if len(stack) == 0 {
+			return
+		}
+		st := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if st.clocked && r.clock != nil {
+			r.clock.leave()
+		}
+		if st.end != nil {
+			st.end()
+		}
+	})
+}

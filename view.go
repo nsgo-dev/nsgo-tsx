@@ -73,10 +73,11 @@ func (v *ViewRuntime) Err() error {
 	return v.r.stoppedErr()
 }
 
-// JSTime reports accumulated elapsed time in native JavaScript entries,
-// including the active entry. It excludes time between entries and inside
-// registered synchronous Go functions. The browser reports false because
-// its own JavaScript turns are outside the runtime's measurement.
+// JSTime reports accumulated elapsed time in JavaScript execution for this
+// view, including an active entry. It excludes time between entries and inside
+// registered synchronous Go functions. On the web, it covers NSGo entries and
+// wrapped Promise.prototype.then / queueMicrotask reactions (and isolated
+// iframe JS turns reported over the bridge).
 func (v *ViewRuntime) JSTime() (time.Duration, bool) {
 	if v == nil {
 		return 0, false
@@ -84,11 +85,11 @@ func (v *ViewRuntime) JSTime() (time.Duration, bool) {
 	return v.r.executionTime()
 }
 
-// EngineTime reports elapsed engine work owned by the native view, including
-// its JavaScript, synchronous Go calls and scoped commit and layout work.
-// Like JSTime, it includes an active span and is safe from any goroutine.
-// Waiting between entries, host and sibling work, shared commit bookkeeping
-// and native drawing are excluded; the browser reports false.
+// EngineTime reports elapsed engine work owned by the view, including its
+// JavaScript, synchronous Go calls and scoped reactive, mounting, commit and
+// layout work. Like JSTime, it includes an active span and is safe from any
+// goroutine. Waiting between entries, host and sibling work, shared commit
+// bookkeeping and native drawing are excluded.
 func (v *ViewRuntime) EngineTime() (time.Duration, bool) {
 	if v == nil || v.r == nil || v.r.work == nil {
 		return 0, false
@@ -324,7 +325,7 @@ func (p *Plugin) Err() error {
 	return p.r.stoppedErr()
 }
 
-// JSTime reports the same native execution time as ViewRuntime.JSTime.
+// JSTime reports the same JavaScript execution time as ViewRuntime.JSTime.
 // It is safe to call from any goroutine.
 func (p *Plugin) JSTime() (time.Duration, bool) {
 	if p == nil {

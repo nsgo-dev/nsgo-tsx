@@ -47,7 +47,7 @@ export function finish() { complete(42); }`, time.Second, 350*time.Millisecond)
 	if extended {
 		t.Fatal("a completed call still accepted a deadline extension")
 	}
-	if elapsed, ok := plugin.JSTime(); ok != (runtime.GOOS != "js") || ok && elapsed <= 0 {
+	if elapsed, ok := plugin.JSTime(); !ok || (runtime.GOOS != "js" && elapsed <= 0) || elapsed < 0 {
 		t.Fatalf("JSTime = %v, %v", elapsed, ok)
 	}
 }
@@ -74,11 +74,11 @@ mount(() => <Text testID="runtime" onPress={() => n.set(n() + 1)}>{String(n())}<
 	if got := app.Find("id:runtime").Text; got != "1" {
 		t.Fatalf("before interruption the view showed %q", got)
 	}
-	if after, ok := view.JSTime(); supported != (runtime.GOOS != "js") || ok != supported || ok && (before <= 0 || after <= before) {
+	if after, ok := view.JSTime(); !supported || !ok || after < before || (runtime.GOOS != "js" && (before <= 0 || after <= before)) {
 		t.Fatalf("JSTime changed from %v to %v, supported %v", before, after, ok)
 	}
 
-	if after, ok := view.EngineTime(); engineSupported != supported || ok != supported || ok && (engineBefore < before || after <= engineBefore) {
+	if after, ok := view.EngineTime(); !engineSupported || !ok || engineBefore < before || after < engineBefore || (runtime.GOOS != "js" && after <= engineBefore) {
 		t.Fatalf("EngineTime changed from %v to %v, supported %v", engineBefore, after, ok)
 	}
 

@@ -34,6 +34,15 @@ func (c *executionClock) leave() bool {
 	return true
 }
 
+func (c *executionClock) add(d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	c.mu.Lock()
+	c.elapsed += d
+	c.mu.Unlock()
+}
+
 func (c *executionClock) read() time.Duration {
 	c.mu.Lock()
 	defer c.mu.Unlock()

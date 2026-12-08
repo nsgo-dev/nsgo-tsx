@@ -173,6 +173,20 @@ func (s Sandbox) startIsolated(cx *core.Scope, name, src string, view ViewOption
 	r.isolated = b
 	b.parseSourceMap(name, src)
 
+	if s.plugin || s.OnViewRuntime != nil {
+		r.clock = &executionClock{}
+		if !s.plugin && s.OnViewRuntime != nil {
+			r.work = &executionClock{}
+			cx.ObserveWork(func(active bool) {
+				if active {
+					r.work.enter()
+				} else {
+					r.work.leave()
+				}
+			})
+		}
+	}
+
 	trackView := !s.plugin && (s.OnViewRuntime != nil || s.OnStop != nil)
 	if trackView {
 		r.onStop = s.OnStop
@@ -246,6 +260,16 @@ func (b *isolatedBridge) boot(name, src string, view ViewOptions, limits Limits)
 			b.mu.Unlock()
 			return
 		}
+		if b.r.stoppedErr() == nil {
+			if mapStr(msg, "type") == "jsTime" {
+				b.mu.Unlock()
+				b.recordJSTime(mapFloat(msg, "ms"))
+				return
+			}
+			if ms := mapFloat(msg, "jsMs"); ms > 0 {
+				b.recordJSTime(ms)
+			}
+		}
 		b.inbox = append(b.inbox, msg)
 		waiting := b.waiting > 0
 		b.mu.Unlock()
@@ -262,12 +286,22 @@ func (b *isolatedBridge) boot(name, src string, view ViewOptions, limits Limits)
 	bootTimeout := max(limits.Load, 5*time.Second)
 	timer := time.NewTimer(bootTimeout)
 	defer timer.Stop()
+	paused := b.r.work != nil && b.r.work.leave()
 	select {
 	case <-b.ch.Ready():
 	case <-b.stopCh:
+		if paused {
+			b.r.work.enter()
+		}
 		return cmp.Or(b.r.stoppedErr(), ErrInterrupted)
 	case <-timer.C:
+		if paused {
+			b.r.work.enter()
+		}
 		return ErrBudget
+	}
+	if paused {
+		b.r.work.enter()
 	}
 
 	// Start the entry load deadline only once the iframe is ready to run the bundle,
@@ -299,6 +333,7 @@ func (b *isolatedBridge) boot(name, src string, view ViewOptions, limits Limits)
 		"knownModules":   knownModules,
 		"allowedNatives": b.allowedNatives(),
 		"env":            envSnap,
+		"measureJS":      b.r.clock != nil,
 	}
 
 	reqID := b.nextReqID()
@@ -333,9 +368,28 @@ func (b *isolatedBridge) boot(name, src string, view ViewOptions, limits Limits)
 		}
 	}
 	if ops := mapSlice(reply, "ops"); len(ops) > 0 {
+		if end := b.r.cx.BeginWork(); end != nil {
+			defer end()
+		}
 		b.applyOps(ops)
 	}
 	return nil
+}
+
+func (b *isolatedBridge) recordJSTime(ms float64) {
+	if ms <= 0 {
+		return
+	}
+	d := time.Duration(ms * float64(time.Millisecond))
+	if d <= 0 {
+		d = time.Nanosecond
+	}
+	if b.r.clock != nil {
+		b.r.clock.add(d)
+	}
+	if b.r.work != nil {
+		b.r.work.add(d)
+	}
 }
 
 func (b *isolatedBridge) close() {
@@ -510,12 +564,22 @@ func (b *isolatedBridge) waitReply(reqID int, budget time.Duration) (map[string]
 			}
 		}
 
+		paused := b.r.work != nil && b.r.work.leave()
 		select {
 		case <-b.wake:
 		case <-b.stopCh:
+			if paused {
+				b.r.work.enter()
+			}
 			return nil, cmp.Or(b.r.stoppedErr(), ErrInterrupted)
 		case <-timeoutCh:
+			if paused {
+				b.r.work.enter()
+			}
 			return nil, ErrBudget
+		}
+		if paused {
+			b.r.work.enter()
 		}
 	}
 }

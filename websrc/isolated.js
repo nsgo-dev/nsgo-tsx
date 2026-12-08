@@ -18,6 +18,8 @@
   const _Map = Map;
   const _Set = Set;
   const _Promise = Promise;
+  const _origThen = _Promise.prototype.then;
+  const _perfNow = performance.now.bind(performance);
   const _Error = Error;
   const _TypeError = TypeError;
   const _ReferenceError = ReferenceError;
@@ -98,6 +100,71 @@
   let activeOwnerId = 0;
   let config = null;
 
+  // Per-view JS execution time attribution (in milliseconds via _perfNow).
+  let trackJS = false;
+  let jsDepth = 0;
+  let jsStartMS = 0;
+  let pendingJSMS = 0;
+  let timeFlushScheduled = false;
+
+  function scheduleTimeFlush() {
+    if (timeFlushScheduled || closed || !port || pendingJSMS <= 0) return;
+    timeFlushScheduled = true;
+    _queueMicrotask(() => {
+      timeFlushScheduled = false;
+      if (!closed && port && pendingJSMS > 0) {
+        const ms = pendingJSMS;
+        pendingJSMS = 0;
+        port.postMessage({ type: "jsTime", ms });
+      }
+    });
+  }
+
+  function takeJSMS() {
+    const ms = pendingJSMS;
+    pendingJSMS = 0;
+    return ms;
+  }
+
+  function measureJS(fn, flush) {
+    if (!trackJS) return fn();
+    if (jsDepth === 0) {
+      jsStartMS = _perfNow();
+    }
+    jsDepth++;
+    try {
+      return fn();
+    } finally {
+      jsDepth--;
+      if (jsDepth === 0) {
+        const dt = _perfNow() - jsStartMS;
+        if (dt > 0) {
+          pendingJSMS += dt;
+          if (flush) {
+            scheduleTimeFlush();
+          }
+        }
+      }
+    }
+  }
+
+  function installPromiseTiming() {
+    const wrap = (fn) =>
+      typeof fn === "function"
+        ? function (...args) {
+            return measureJS(() => _Reflect.apply(fn, this, args), true);
+          }
+        : fn;
+    _Object.defineProperty(_Promise.prototype, "then", {
+      value: function then(onFulfilled, onRejected) {
+        return _Reflect.apply(_origThen, this, [wrap(onFulfilled), wrap(onRejected)]);
+      },
+      writable: true,
+      enumerable: false,
+      configurable: true,
+    });
+  }
+
   // Pending outbound ops batched for the host.
   let ops = [];
   let flushScheduled = false;
@@ -112,7 +179,7 @@
         if (!closed && ops.length > 0 && port) {
           const batch = ops;
           ops = [];
-          port.postMessage({ type: "ops", ops: batch, ownerId: activeOwnerId });
+          port.postMessage({ type: "ops", ops: batch, ownerId: activeOwnerId, jsMs: takeJSMS() });
         }
       });
     }
@@ -1920,6 +1987,10 @@
 
         lockdownGlobals();
         installRuntimeGlobals();
+        trackJS = !!config.measureJS;
+        if (trackJS) {
+          installPromiseTiming();
+        }
 
         try {
           const patchTime = _eval(config.timeSource);
@@ -1945,11 +2016,13 @@
 
         rootOwner = createOwner(null, false);
         try {
-          runWithOwner(rootOwner, () => {
-            runScript(config.source + "\n//# sourceURL=" + config.name + "\n");
+          measureJS(() => {
+            runWithOwner(rootOwner, () => {
+              runScript(config.source + "\n//# sourceURL=" + config.name + "\n");
+            });
           });
         } catch (err) {
-          post({ type: "loadError", reqId: msg.reqId, error: encodeError(err) });
+          post({ type: "loadError", reqId: msg.reqId, error: encodeError(err), jsMs: takeJSMS() });
           return;
         }
 
@@ -1963,22 +2036,24 @@
 
         if (config.exportName) {
           if (!exportsObj || !(config.exportName in exportsObj) || exportsObj[config.exportName] === undefined) {
-            post({ type: "loadError", reqId: msg.reqId, kind: "noViewExport", name: config.exportName });
+            post({ type: "loadError", reqId: msg.reqId, kind: "noViewExport", name: config.exportName, jsMs: takeJSMS() });
             return;
           }
           const comp = exportsObj[config.exportName];
           if (typeof comp !== "function") {
-            post({ type: "loadError", reqId: msg.reqId, kind: "notComponent", name: config.exportName });
+            post({ type: "loadError", reqId: msg.reqId, kind: "notComponent", name: config.exportName, jsMs: takeJSMS() });
             return;
           }
           const exportOwner = createOwner(rootOwner, true);
           try {
-            runWithOwner(exportOwner, () => {
-              const res = comp(config.exportProps || {});
-              insertValue(rootVNode, res, null);
+            measureJS(() => {
+              runWithOwner(exportOwner, () => {
+                const res = comp(config.exportProps || {});
+                insertValue(rootVNode, res, null);
+              });
             });
           } catch (err) {
-            post({ type: "loadError", reqId: msg.reqId, error: encodeError(err) });
+            post({ type: "loadError", reqId: msg.reqId, error: encodeError(err), jsMs: takeJSMS() });
             return;
           }
         }
@@ -1988,6 +2063,7 @@
           reqId: msg.reqId,
           exports: exportNames,
           ops: takeOps(),
+          jsMs: takeJSMS(),
         });
         break;
       }
@@ -1995,17 +2071,18 @@
       case "invoke": {
         const fn = callbacks.get(msg.fnId);
         if (!fn) {
-          post({ type: "reply", reqId: msg.reqId, ops: takeOps() });
+          post({ type: "reply", reqId: msg.reqId, ops: takeOps(), jsMs: takeJSMS() });
           return;
         }
         try {
           const args = _Array.isArray(msg.args) ? msg.args.map(decodeVal) : [];
-          const res = runWithOwner(rootOwner, () => fn(...args));
+          const res = measureJS(() => runWithOwner(rootOwner, () => fn(...args)));
           post({
             type: "reply",
             reqId: msg.reqId,
             value: encodeVal(res),
             ops: takeOps(),
+            jsMs: takeJSMS(),
           });
         } catch (err) {
           post({
@@ -2013,6 +2090,7 @@
             reqId: msg.reqId,
             error: encodeError(err),
             ops: takeOps(),
+            jsMs: takeJSMS(),
           });
         }
         break;
@@ -2022,13 +2100,13 @@
         const exportsObj = globalThis.__nsgo_exports;
         const fn = exportsObj && typeof exportsObj === "object" ? exportsObj[msg.name] : undefined;
         if (typeof fn !== "function") {
-          post({ type: "reply", reqId: msg.reqId, settled: true, noExport: true, ops: takeOps() });
+          post({ type: "reply", reqId: msg.reqId, settled: true, noExport: true, ops: takeOps(), jsMs: takeJSMS() });
           return;
         }
         let res;
         try {
           const args = _Array.isArray(msg.args) ? msg.args : [];
-          res = runWithOwner(rootOwner, () => fn(...args));
+          res = measureJS(() => runWithOwner(rootOwner, () => fn(...args)));
         } catch (err) {
           post({
             type: "reply",
@@ -2036,27 +2114,31 @@
             settled: true,
             error: encodeError(err),
             ops: takeOps(),
+            jsMs: takeJSMS(),
           });
           return;
         }
         if (res && typeof res.then === "function") {
           const callId = msg.callId;
           const callOwnerId = activeOwnerId;
-          post({ type: "reply", reqId: msg.reqId, settled: false, ops: takeOps() });
-          res.then(
-            (v) => {
-              const prev = activeOwnerId;
-              activeOwnerId = callOwnerId;
-              post({ type: "callResult", callId, value: cloneJSON(v), ops: takeOps(), ownerId: callOwnerId });
-              activeOwnerId = prev;
-            },
-            (err) => {
-              const prev = activeOwnerId;
-              activeOwnerId = callOwnerId;
-              post({ type: "callResult", callId, error: encodeError(err), ops: takeOps(), ownerId: callOwnerId });
-              activeOwnerId = prev;
-            }
-          );
+          post({ type: "reply", reqId: msg.reqId, settled: false, ops: takeOps(), jsMs: takeJSMS() });
+          const onFulfilled = (v) => {
+            const prev = activeOwnerId;
+            activeOwnerId = callOwnerId;
+            post({ type: "callResult", callId, value: cloneJSON(v), ops: takeOps(), ownerId: callOwnerId, jsMs: takeJSMS() });
+            activeOwnerId = prev;
+          };
+          const onRejected = (err) => {
+            const prev = activeOwnerId;
+            activeOwnerId = callOwnerId;
+            post({ type: "callResult", callId, error: encodeError(err), ops: takeOps(), ownerId: callOwnerId, jsMs: takeJSMS() });
+            activeOwnerId = prev;
+          };
+          if (res instanceof _Promise) {
+            _origThen.call(res, onFulfilled, onRejected);
+          } else {
+            res.then(onFulfilled, onRejected);
+          }
         } else {
           post({
             type: "reply",
@@ -2064,6 +2146,7 @@
             settled: true,
             value: cloneJSON(res),
             ops: takeOps(),
+            jsMs: takeJSMS(),
           });
         }
         break;
@@ -2072,7 +2155,7 @@
       case "timer": {
         const entry = timerCallbacks.get(msg.id);
         if (!entry) {
-          post({ type: "reply", reqId: msg.reqId, ops: takeOps() });
+          post({ type: "reply", reqId: msg.reqId, ops: takeOps(), jsMs: takeJSMS() });
           return;
         }
         if (!entry.repeat) {
@@ -2080,10 +2163,10 @@
           activeTimers = _Math.max(0, activeTimers - 1);
         }
         try {
-          runWithOwner(rootOwner, () => entry.fn(...entry.args));
-          post({ type: "reply", reqId: msg.reqId, ops: takeOps() });
+          measureJS(() => runWithOwner(rootOwner, () => entry.fn(...entry.args)));
+          post({ type: "reply", reqId: msg.reqId, ops: takeOps(), jsMs: takeJSMS() });
         } catch (err) {
-          post({ type: "reply", reqId: msg.reqId, error: encodeError(err), ops: takeOps() });
+          post({ type: "reply", reqId: msg.reqId, error: encodeError(err), ops: takeOps(), jsMs: takeJSMS() });
         }
         break;
       }
@@ -2092,15 +2175,15 @@
         const fn = rafCallbacks.get(msg.id);
         rafCallbacks.delete(msg.id);
         if (!fn) {
-          post({ type: "reply", reqId: msg.reqId, ops: takeOps() });
+          post({ type: "reply", reqId: msg.reqId, ops: takeOps(), jsMs: takeJSMS() });
           return;
         }
         activeRafs = _Math.max(0, activeRafs - 1);
         try {
-          runWithOwner(rootOwner, () => fn(msg.ts));
-          post({ type: "reply", reqId: msg.reqId, ops: takeOps() });
+          measureJS(() => runWithOwner(rootOwner, () => fn(msg.ts)));
+          post({ type: "reply", reqId: msg.reqId, ops: takeOps(), jsMs: takeJSMS() });
         } catch (err) {
-          post({ type: "reply", reqId: msg.reqId, error: encodeError(err), ops: takeOps() });
+          post({ type: "reply", reqId: msg.reqId, error: encodeError(err), ops: takeOps(), jsMs: takeJSMS() });
         }
         break;
       }
@@ -2150,7 +2233,7 @@
       }
 
       case "env": {
-        applyEnvPatch(msg.patch);
+        measureJS(() => applyEnvPatch(msg.patch), true);
         break;
       }
 

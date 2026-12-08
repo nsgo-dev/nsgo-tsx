@@ -157,19 +157,22 @@ type Runtime struct {
 	// stacks of exceptions are read through, as the native engine reads them.
 	maps map[string]*sourcemap.Consumer
 
-	dispatch, release sjs.Func
+	dispatch, release    sjs.Func
+	turnEnter, turnLeave sjs.Func
+	turnHooks            bool
 }
 
 // helpers are the realm's functions the runtime calls.
 type helpers struct {
-	obj                                           sjs.Value
-	throw, missing, goKey, panicKey               sjs.Value
-	setThrown, fn, ctor, get, call, construct     sjs.Value
-	defineData, defineAccessor, goObject, goID    sjs.Value
-	newPromise, track, run, kind, str, num        sjs.Value
-	className, keys, array, typeError, error      sjs.Value
-	toObject, setProto, getProto, set, json, desc sjs.Value
-	bytes, buffer, date, dateValue                sjs.Value
+	obj                                              sjs.Value
+	throw, missing, goKey, panicKey                  sjs.Value
+	setThrown, fn, ctor, get, call, construct        sjs.Value
+	defineData, defineAccessor, goObject, goID       sjs.Value
+	newPromise, track, run, kind, str, num           sjs.Value
+	trackPromiseReactions, clearPromiseReactionHooks sjs.Value
+	className, keys, array, typeError, error         sjs.Value
+	toObject, setProto, getProto, set, json, desc    sjs.Value
+	bytes, buffer, date, dateValue                   sjs.Value
 }
 
 // factory returns the realm's helper factory: the page's own when it
@@ -230,6 +233,7 @@ func New() *Runtime {
 		setThrown: g("setThrown"), fn: g("fn"), ctor: g("ctor"), get: g("get"), call: g("call"), construct: g("construct"),
 		defineData: g("defineData"), defineAccessor: g("defineAccessor"), goObject: g("goObject"), goID: g("goID"),
 		newPromise: g("newPromise"), track: g("track"), run: g("run"), kind: g("kind"), str: g("str"), num: g("num"),
+		trackPromiseReactions: g("trackPromiseReactions"), clearPromiseReactionHooks: g("clearPromiseReactionHooks"),
 		className: g("className"), keys: g("keys"), array: g("array"), typeError: g("typeError"), error: g("error"),
 		toObject: g("toObject"), setProto: g("setProto"), getProto: g("getProto"), set: g("set"), json: g("json"), desc: g("desc"),
 		bytes: g("bytes"), buffer: g("buffer"), date: g("date"), dateValue: g("dateValue"),
@@ -243,6 +247,14 @@ func (r *Runtime) Close() {
 		return
 	}
 	r.closed = true
+	if r.turnHooks {
+		r.turnHooks = false
+		if r.h.clearPromiseReactionHooks.Truthy() {
+			r.h.clearPromiseReactionHooks.Invoke()
+		}
+		r.turnEnter.Release()
+		r.turnLeave.Release()
+	}
 	r.frame.Call("remove")
 	r.funcs, r.objects, r.protos = map[int]func(this, target sjs.Value, args []sjs.Value) sjs.Value{}, map[int]any{}, map[reflect.Type]sjs.Value{}
 }
@@ -252,6 +264,31 @@ func (r *Runtime) Close() {
 // do: run is the call, which panics with what the Go function panicked
 // with, and entry must recover it.
 func SetEntry(r *Runtime, entry func(run func())) { r.entry = entry }
+
+// SetPromiseReactionHooks wraps Promise.prototype.then in r's realm so enter
+// runs before each promise reaction callback and leave runs after it. Call
+// before hardening freezes Promise.prototype.
+func SetPromiseReactionHooks(r *Runtime, enter, leave func()) {
+	if r.closed || enter == nil || leave == nil || !r.h.trackPromiseReactions.Truthy() {
+		return
+	}
+	if r.turnHooks {
+		r.h.clearPromiseReactionHooks.Invoke()
+		r.turnEnter.Release()
+		r.turnLeave.Release()
+		r.turnHooks = false
+	}
+	r.turnEnter = sjs.FuncOf(func(_ sjs.Value, _ []sjs.Value) any {
+		enter()
+		return nil
+	})
+	r.turnLeave = sjs.FuncOf(func(_ sjs.Value, _ []sjs.Value) any {
+		leave()
+		return nil
+	})
+	r.turnHooks = true
+	r.h.trackPromiseReactions.Invoke(r.turnEnter, r.turnLeave)
+}
 
 func (r *Runtime) SetFieldNameMapper(m FieldNameMapper)       { r.mapper = m }
 func (r *Runtime) SetAsyncContextTracker(AsyncContextTracker) {}

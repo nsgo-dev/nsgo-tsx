@@ -1,5 +1,3 @@
-//go:build !js
-
 package tsx_test
 
 import (
