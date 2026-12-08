@@ -24,11 +24,15 @@ type Terminal struct {
 	ImageLimit  int64
 	Cursor      terminal.CursorStyle
 	CursorBlink bool
-	// OnTitle, OnExit and OnBell run as the program sets the title, ends
-	// or rings the bell.
-	OnTitle func(title string)
-	OnExit  func(code int)
-	OnBell  func()
+	// OnTitle, OnDir, OnExit, OnBell, OnOutput and OnCommandMark run as
+	// the program updates its title, working directory, exit code, bell,
+	// output or shell command marks.
+	OnTitle       func(title string)
+	OnDir         func(dir string)
+	OnExit        func(code int)
+	OnBell        func()
+	OnOutput      func(data string)
+	OnCommandMark func(mark terminal.CommandMark)
 	// Unavailable renders when its session cannot start, such as a browser session without Conn, with why.
 	Unavailable func(message string) core.Node
 
@@ -43,10 +47,14 @@ type Terminal struct {
 	MinimumContrast                         func() float64
 	AutoFocus                               bool
 	Transparent                             bool
+	NoLinkHighlight                         func() bool
+	OptionAsMeta                            func() bool
+	Cols, Rows                              func() int
 	MouseReporting                          func() bool
 	MouseScrollPrecision                    func() float64
 	MouseScrollDiscrete                     func() float64
 	Keybinds                                func() []terminal.Keybind
+	PassKeys                                func() []string
 	RightClickAction                        func() terminal.RightClickAction
 	MenuClass                               string
 	MenuStyle                               core.Style
@@ -61,6 +69,7 @@ type Terminal struct {
 	KeyOnClass                              string
 	KeyOnStyle                              core.Style
 	OnSizeChange                            func(cols, rows int)
+	OnOpenLink                              func(link terminal.Link) bool
 	OnFocus, OnBlur                         func()
 	Class, Label, TestID                    string
 	Style                                   core.Style
@@ -83,8 +92,61 @@ func (r *Ref) Focus()          { r.view.Focus() }
 
 func (r *Ref) FontSize() core.Points        { return r.view.FontSize() }
 func (r *Ref) SetFontSize(size core.Points) { r.view.SetFontSize(size) }
+func (r *Ref) SetGridSize(cols, rows int)   { r.view.SetGridSize(cols, rows) }
+func (r *Ref) ScrollLines(lines int)        { r.view.ScrollLines(lines) }
+func (r *Ref) ScrollPages(pages int)        { r.view.ScrollPages(pages) }
+func (r *Ref) ScrollToTop()                 { r.view.ScrollToTop() }
+func (r *Ref) ScrollToBottom()              { r.view.ScrollToBottom() }
 func (r *Ref) Perform(action terminal.Action, amount core.Points) bool {
 	return r.view.Perform(action, amount)
+}
+
+// AltScreen reports whether the alternate screen is active.
+func (r *Ref) AltScreen() bool {
+	if r.t == nil {
+		return false
+	}
+	return r.t.AltScreen()
+}
+
+// CommandMarks returns the OSC 133 command marks currently present in the terminal.
+func (r *Ref) CommandMarks() []terminal.CommandMark {
+	if r.t == nil {
+		return nil
+	}
+	return r.t.CommandMarks()
+}
+
+// Modes returns a snapshot of the terminal's active protocol and screen modes.
+func (r *Ref) Modes() terminal.Modes {
+	if r.t == nil {
+		return terminal.Modes{}
+	}
+	return r.t.Modes()
+}
+
+// NextCommandMark scrolls the viewport down to the next OSC 133 command prompt.
+func (r *Ref) NextCommandMark() bool {
+	if r.t == nil {
+		return false
+	}
+	return r.t.NextCommandMark()
+}
+
+// PreviousCommandMark scrolls the viewport up to the previous OSC 133 command prompt.
+func (r *Ref) PreviousCommandMark() bool {
+	if r.t == nil {
+		return false
+	}
+	return r.t.PreviousCommandMark()
+}
+
+// SendKey encodes a key named as core names keys and sends it to the program.
+func (r *Ref) SendKey(name string) bool {
+	if r.t == nil {
+		return false
+	}
+	return r.t.SendKey(name)
 }
 
 // SetCursor sets the cursor's shape until a program changes it.
@@ -129,11 +191,23 @@ func (p Terminal) Render(cx *core.Scope) core.Node {
 	if p.OnTitle != nil {
 		opts.OnTitle = func(s string) { post(func() { p.OnTitle(s) }) }
 	}
+	if p.OnDir != nil {
+		opts.OnDir = func(s string) { post(func() { p.OnDir(s) }) }
+	}
 	if p.OnExit != nil {
 		opts.OnExit = func(code int) { post(func() { p.OnExit(code) }) }
 	}
 	if p.OnBell != nil {
 		opts.OnBell = func() { post(p.OnBell) }
+	}
+	if p.OnOutput != nil {
+		opts.OnOutput = func(b []byte) {
+			s := string(b)
+			post(func() { p.OnOutput(s) })
+		}
+	}
+	if p.OnCommandMark != nil {
+		opts.OnCommandMark = func(m terminal.CommandMark) { post(func() { p.OnCommandMark(m) }) }
 	}
 	t, err := terminal.New(opts)
 	if err != nil {
@@ -160,10 +234,20 @@ func (p Terminal) Render(cx *core.Scope) core.Node {
 		}
 		return f()
 	}
+	readInt := func(f func() int) int {
+		if f == nil {
+			return 0
+		}
+		return f()
+	}
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		var keybinds []terminal.Keybind
 		if p.Keybinds != nil {
 			keybinds = p.Keybinds()
+		}
+		var passKeys []string
+		if p.PassKeys != nil {
+			passKeys = p.PassKeys()
 		}
 		rightClick := terminal.RightClickContextMenu
 		if p.RightClickAction != nil {
@@ -187,12 +271,15 @@ func (p Terminal) Render(cx *core.Scope) core.Node {
 			Font:      core.Font{Family: read(p.FontFamily), Size: core.Points(num(p.FontSize))},
 			Padding:   terminal.Padding{X: core.Points(num(p.PaddingX)), Y: core.Points(num(p.PaddingY))},
 			AutoFocus: p.AutoFocus, AllowClipboardRead: p.AllowClipboardRead != nil && p.AllowClipboardRead(), AllowClipboardWrite: p.AllowClipboardWrite != nil && p.AllowClipboardWrite(), Transparent: p.Transparent,
-			Keybinds: keybinds, RightClickAction: rightClick,
+			NoLinkHighlight: p.NoLinkHighlight != nil && p.NoLinkHighlight(),
+			OptionAsMeta:    p.OptionAsMeta != nil && p.OptionAsMeta(),
+			Cols:            readInt(p.Cols), Rows: readInt(p.Rows),
+			Keybinds: keybinds, PassKeys: passKeys, RightClickAction: rightClick,
 			MouseReporting:        p.MouseReporting,
 			MouseScrollMultiplier: terminal.MouseScrollMultiplier{Precision: num(p.MouseScrollPrecision), Discrete: num(p.MouseScrollDiscrete)},
 			MenuClass:             p.MenuClass, MenuStyle: p.MenuStyle, MenuItemClass: p.MenuItemClass, MenuItemStyle: p.MenuItemStyle,
 			Class: p.Class, Style: p.Style, Label: p.Label, TestID: p.TestID,
-			OnFocus: p.OnFocus, OnBlur: p.OnBlur, OnSizeChange: p.OnSizeChange, Ref: &ref.view,
+			OnFocus: p.OnFocus, OnBlur: p.OnBlur, OnSizeChange: p.OnSizeChange, OnOpenLink: p.OnOpenLink, Ref: &ref.view,
 			KeyBarKeys: p.KeyBarKeys, NoKeyBar: p.NoKeyBar != nil && p.NoKeyBar(),
 			KeyBarClass: p.KeyBarClass, KeyBarStyle: p.KeyBarStyle,
 			KeyClass: p.KeyClass, KeyStyle: p.KeyStyle, KeyOnClass: p.KeyOnClass, KeyOnStyle: p.KeyOnStyle,
@@ -208,6 +295,13 @@ func init() {
 			"select_all": terminal.SelectAll, "clear_screen": terminal.ClearScreen,
 			"increase_font_size": terminal.IncreaseFontSize, "decrease_font_size": terminal.DecreaseFontSize,
 			"reset_font_size": terminal.ResetFontSize, "set_font_size": terminal.SetFontSize, "ignore": terminal.Ignore,
+			"previous_command_mark": terminal.PreviousCommandMark, "next_command_mark": terminal.NextCommandMark,
+			"scroll_to_top": terminal.ScrollToTop, "scroll_to_bottom": terminal.ScrollToBottom,
+			"scroll_page_up": terminal.ScrollPageUp, "scroll_page_down": terminal.ScrollPageDown,
+		}),
+		tsx.Enum(map[string]terminal.CommandMarkKind{
+			"prompt-start": terminal.CommandPromptStart, "input-start": terminal.CommandInputStart,
+			"output-start": terminal.CommandOutputStart, "command-end": terminal.CommandEnd,
 		}),
 		tsx.Enum(map[string]terminal.RightClickAction{
 			"context-menu": terminal.RightClickContextMenu, "paste": terminal.RightClickPaste,
@@ -216,7 +310,8 @@ func init() {
 		tsx.Enum(map[string]terminal.CursorStyle{"block": terminal.CursorBlock, "bar": terminal.CursorBar, "underline": terminal.CursorUnderline}),
 		tsx.Enum(map[string]terminal.PaddingColor{"background": terminal.PaddingBackground, "extend": terminal.PaddingExtend, "extend-always": terminal.PaddingExtendAlways}),
 		// It starts programs, past any capability, so it is not SandboxSafe.
-		tsx.Event("OnTitle", "title"), tsx.Event("OnExit", "code"), tsx.Event("OnSizeChange", "cols", "rows"),
+		tsx.Event("OnTitle", "title"), tsx.Event("OnDir", "dir"), tsx.Event("OnExit", "code"),
+		tsx.Event("OnOutput", "data"), tsx.Event("OnSizeChange", "cols", "rows"),
 	)
 	tsx.RegisterFunctions("nsgo/base", map[string]any{
 		// terminalThemes are the names of Ghostty's themes.

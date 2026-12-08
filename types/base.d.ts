@@ -17,6 +17,7 @@ export interface InputProps extends Omit<CommonProps, "ios">, InputHostProps {
   onPaste?: (e: import("./types").PasteEvent) => void;
   onCaretMove?: (e: import("./types").CaretEvent) => void;
   onKeyPress?: (e: { key: string }) => void;
+  onTextCommand?: (e: { command: string }) => void;
   onCompositionChange?: (e: { composing: boolean; text: string }) => void;
   onContentSizeChange?: (e: { size: import("./types").Size }) => void;
   onScroll?: (e: import("./types").ScrollEvent) => void;

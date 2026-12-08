@@ -1322,3 +1322,60 @@ mount(App);`)
 		}
 	}
 }
+
+func TestScrollByAndReactiveTestIDAndListRowType(t *testing.T) {
+	app := run(t, `import { mount, signal, View, Text, Image, Scroll, List } from "nsgo";
+function App() {
+    let scroll: any;
+    const offset = signal(0);
+    const id = signal("before");
+    const items = [
+        { id: "h1", kind: "header", label: "Header" },
+        { id: "r1", kind: "row", label: "Row 1" },
+        { id: "r2", kind: "row", label: "Row 2" },
+    ];
+    return <View style={{ width: 400, height: 400 }}>
+        <Scroll ref={(n: any) => scroll = n} testID="scroller" style={{ height: 100 }}
+            onScroll={(e) => offset.set(Math.round(e.offset.y))}>
+            <View style={{ height: 600 }} />
+        </Scroll>
+        <Text testID="offset">{String(offset())}</Text>
+        <Text testID="step" onPress={() => { scroll.scrollTo({ y: 50, animated: false }); scroll.scrollBy({ y: 40 }); }}>Step</Text>
+        <View testID={id()} style={{ width: 10, height: 10 }} />
+        <Text testID={id() + "-t"}>T</Text>
+        <Image testID={id() + "-img"} maxPixels={1024} style={{ width: 10, height: 10 }} />
+        <Text testID="rename" onPress={() => id.set("after")}>Rename</Text>
+        <View testID="sel" selectable selectionActions={[{ name: "quote", label: "Quote" }]}
+            onTextSelection={() => {}} onSelectionAction={() => {}}>
+            <Text>Selectable text</Text>
+        </View>
+        <List testID="typed-list" each={items} keyExtractor={(it) => it.id} rowType={(it) => it.kind} maxCells={8}
+            estimatedItemSize={30} style={{ height: 120 }}>
+            {(item) => <Text testID={"item-" + item().id}>{item().label}</Text>}
+        </List>
+    </View>;
+}
+mount(App);`)
+	app.Press("step")
+	app.Settle()
+	if got := app.Find("offset").Text; got != "90" {
+		t.Fatalf("scrollBy offset = %q, want 90", got)
+	}
+	if !app.Exists("before") || !app.Exists("before-t") || !app.Exists("before-img") {
+		t.Fatalf("initial testIDs missing: view=%v text=%v img=%v", app.Exists("before"), app.Exists("before-t"), app.Exists("before-img"))
+	}
+	app.Press("rename")
+	app.Settle()
+	if !app.Exists("after") || !app.Exists("after-t") || !app.Exists("after-img") {
+		t.Fatal("reactive testIDs did not update")
+	}
+	selActions := app.Find("sel").Props.SelectionActionList()
+	if len(selActions) != 1 || selActions[0].Name != "quote" || selActions[0].Label != "Quote" {
+		t.Fatalf("SelectionActions = %+v, want [{Name:quote Label:Quote}]", selActions)
+	}
+	for _, want := range []string{"item-h1", "item-r1", "item-r2"} {
+		if !app.Exists(want) {
+			t.Fatalf("typed list row %q missing", want)
+		}
+	}
+}

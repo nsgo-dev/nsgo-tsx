@@ -557,6 +557,9 @@
     scrollTo(opts) {
       emit({ op: "nodeCall", id: this._id, method: "scrollTo", args: [encodeVal(opts)] });
     },
+    scrollBy(opts) {
+      emit({ op: "nodeCall", id: this._id, method: "scrollBy", args: [encodeVal(opts)] });
+    },
     scrollToIndex(opts) {
       emit({ op: "nodeCall", id: this._id, method: "scrollToIndex", args: [encodeVal(opts)] });
     },

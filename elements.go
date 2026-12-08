@@ -278,8 +278,10 @@ func listFace(p *props) core.Node {
 	l := core.List{
 		Count:                    rows.count,
 		Key:                      rows.key,
+		RowType:                  rows.rowType,
 		Row:                      rows.row,
 		EstimatedSize:            p.points("estimatedItemSize"),
+		MaxCells:                 p.int("maxCells"),
 		NumColumns:               p.int("numColumns"),
 		Horizontal:               p.bool("horizontal"),
 		HideIndicator:            !p.boolOr("scrollbar", true),
@@ -383,13 +385,14 @@ func listFace(p *props) core.Node {
 
 // listRows is what a list reads of each's items.
 type listRows struct {
-	count func() int
-	item  func(i int) js.Value
-	key   func(i int) any
-	row   func(cx *core.Scope, row core.ListRow) core.Node
+	count   func() int
+	item    func(i int) js.Value
+	key     func(i int) any
+	rowType func(i int) any
+	row     func(cx *core.Scope, row core.ListRow) core.Node
 }
 
-// listRows reads each and keyExtractor, a row rendered by
+// listRows reads each, keyExtractor and rowType, a row rendered by
 // children(item, index) per cell.
 func (r *runtime) listRows(p *props) listRows {
 	items := core.NewMemoFunc(r.cx, func() []js.Value { return r.arrayItems(p.get("each")) }, nil)
@@ -406,6 +409,13 @@ func (r *runtime) listRows(p *props) listRows {
 			return stringOf(k(item(i), r.vm.ToValue(i)))
 		}
 	}
+	var rowType func(i int) any
+	if isFunction(p.get("rowType")) {
+		rowType = func(i int) any {
+			fn := p.handler("rowType")
+			return keyOf(fn(item(i), r.vm.ToValue(i)))
+		}
+	}
 	row := func(cx *core.Scope, row core.ListRow) core.Node {
 		render := p.peek("children")
 		index := r.accessor(func() js.Value { return r.vm.ToValue(row.Index()) })
@@ -420,7 +430,7 @@ func (r *runtime) listRows(p *props) listRows {
 		})
 		return r.region(func() js.Value { return r.call(render, it, index) })
 	}
-	return listRows{count: func() int { return len(items.Get()) }, item: item, key: key, row: row}
+	return listRows{count: func() int { return len(items.Get()) }, item: item, key: key, rowType: rowType, row: row}
 }
 
 // listSlot is a list's slot name, nil without it.

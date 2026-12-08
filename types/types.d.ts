@@ -360,9 +360,23 @@ export interface CommonProps extends TouchProps, HostProps, StateStyleProps {
   web?: WebProps & Record<string, unknown>;
 }
 
+export interface SelectionAction { name: string; label: string }
+export interface SelectedTextRange { start: number; end: number }
+export interface TextSelectionEvent {
+  text: string;
+  markdown: string;
+  html: string;
+  bounds: Bounds;
+  focusBounds: Bounds;
+  ranges: SelectedTextRange[];
+}
+
 /** A view's own props. */
 export interface ViewHostProps {
   selectable?: boolean;
+  onTextSelection?: (e: TextSelectionEvent) => void;
+  selectionActions?: SelectionAction[];
+  onSelectionAction?: (e: { name: string }) => void;
   /** As accessibilityState's: for checkedStyle and checked: classes. */
   checked?: boolean;
   /** As accessibilityState's: for selectedStyle and selected: classes. */
@@ -401,6 +415,7 @@ export interface ImageHostProps {
   placeholder?: string | ImageAsset;
   blurRadius?: number;
   fadeDuration?: number;
+  maxPixels?: number;
   /** Minimum picture opacity in a painted window on macOS and Windows. Zero uses the whole view. */
   hitTestAlpha?: number;
   alt?: string;
@@ -499,6 +514,7 @@ export interface ListHostProps {
   empty?: ListSlot;
   separator?: ListSlot;
   estimatedItemSize?: number;
+  maxCells?: number;
   numColumns?: number;
   inverted?: boolean;
   /** Where the list rests: at its end with "bottom", as a chat with its rows in reading order. */
@@ -521,6 +537,7 @@ export interface ListHostProps {
 export interface ListProps<T> extends Omit<ViewProps, "children">, ScrollingHostProps, ListHostProps {
   each: readonly T[];
   keyExtractor?: (item: T, index: number) => string;
+  rowType?: (item: T, index: number) => string | number;
   onViewableItemsChange?: (info: { viewableItems: ViewToken<T>[]; changed: ViewToken<T>[] }) => void;
   children: (item: () => T, index: () => number) => JSX.Element;
 }
@@ -709,6 +726,7 @@ export interface YNode {
   setSelection(start: number, end?: number): void;
   command(name: string, args?: unknown): void;
   scrollTo(options: { x?: number; y?: number; animated?: boolean }): void;
+  scrollBy(options: { x?: number; y?: number }): void;
   zoomTo(options: { scale: number; x?: number; y?: number; animated?: boolean }): void;
   scrollToOffset(options: { offset: number; animated?: boolean }): void;
   scrollToIndex(options: { index: number; animated?: boolean; viewPosition?: number; viewOffset?: number }): void;

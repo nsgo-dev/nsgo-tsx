@@ -81,6 +81,15 @@ func (n *node) ScrollTo(options js.Value) {
 	n.ref.ScrollTo(core.Point{X: core.Points(o.float("x", 0)), Y: core.Points(o.float("y", 0))}, o.bool("animated", true))
 }
 
+// ScrollBy moves a <Scroll> or a List by { x, y } without stopping an active glide.
+func (n *node) ScrollBy(options js.Value) {
+	if n.ref == nil {
+		return
+	}
+	o := n.r.options(options)
+	n.ref.ScrollBy(core.Point{X: core.Points(o.float("x", 0)), Y: core.Points(o.float("y", 0))})
+}
+
 // ZoomTo zooms a zoomable <Scroll> to { scale, x, y, animated }.
 func (n *node) ZoomTo(options js.Value) {
 	if n.ref == nil {

@@ -123,6 +123,12 @@ func checkServerManifest(t *testing.T, path string) {
 }
 
 func repoRoot() string {
+	if wd, err := os.Getwd(); err == nil {
+		root := filepath.Join(wd, "..", "..")
+		if _, err := os.Stat(filepath.Join(root, "go.mod")); err == nil {
+			return root
+		}
+	}
 	_, file, _, _ := runtime.Caller(0)
 	return filepath.Join(filepath.Dir(file), "..", "..")
 }

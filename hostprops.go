@@ -103,6 +103,43 @@ func (r *runtime) viewProp(p *core.View, name string, v js.Value) bool {
 		p.Checked = boolFunc(v.ToBoolean())
 	case "selectable":
 		p.Selectable = v.ToBoolean()
+	case "onTextSelection":
+		p.OnTextSelection = nil
+		if isFunction(v) {
+			p.OnTextSelection = func(sel core.TextSelection) {
+				e := r.vm.NewObject()
+				_ = e.Set("text", sel.Text)
+				_ = e.Set("markdown", sel.Markdown)
+				_ = e.Set("html", sel.HTML)
+				_ = e.Set("bounds", r.bounds(sel.Bounds))
+				_ = e.Set("focusBounds", r.bounds(sel.FocusBounds))
+				ranges := make([]any, len(sel.Ranges))
+				for i, sr := range sel.Ranges {
+					ro := r.vm.NewObject()
+					_ = ro.Set("start", sr.Start)
+					_ = ro.Set("end", sr.End)
+					ranges[i] = ro
+				}
+				_ = e.Set("ranges", r.vm.NewArray(ranges...))
+				r.call(v, e)
+			}
+		}
+	case "selectionActions":
+		p.SelectionActions = nil
+		for _, it := range r.arrayItems(v) {
+			o := r.options(it)
+			p.SelectionActions = append(p.SelectionActions,
+				core.SelectionAction{Name: o.str("name", ""), Label: o.str("label", "")})
+		}
+	case "onSelectionAction":
+		p.OnSelectionAction = nil
+		if isFunction(v) {
+			p.OnSelectionAction = func(name string) {
+				e := r.vm.NewObject()
+				_ = e.Set("name", name)
+				r.call(v, e)
+			}
+		}
 	case "hitSlop":
 		p.HitSlop = r.edges(v)
 	case "delayLongPress":
@@ -613,6 +650,15 @@ func (r *runtime) inputProp(p *core.Input, name string, v js.Value) bool {
 				r.call(v, e)
 			}
 		}
+	case "onTextCommand":
+		p.OnTextCommand = nil
+		if isFunction(v) {
+			p.OnTextCommand = func(command string) {
+				e := r.vm.NewObject()
+				_ = e.Set("command", command)
+				r.call(v, e)
+			}
+		}
 	case "onSelectionChange":
 		p.OnSelectionChange = nil
 		if isFunction(v) {
@@ -691,6 +737,8 @@ func (r *runtime) imageProp(p *core.Image, name string, v js.Value) bool {
 		p.BlurRadius = core.Points(v.ToFloat())
 	case "fadeDuration":
 		p.FadeDuration = millis(v.ToFloat())
+	case "maxPixels":
+		p.MaxPixels = int(v.ToInteger())
 	case "hitTestAlpha":
 		p.HitTestAlpha = float32(v.ToFloat())
 	case "testID":

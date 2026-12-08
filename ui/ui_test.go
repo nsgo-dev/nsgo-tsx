@@ -102,12 +102,15 @@ func TestReadIconMalformedSVGAgedOutLogsAgain(t *testing.T) {
 // TestTouchControlSizingFromTSX sizes a Button through its style, filling the column or at a percentage width and a height of the app's, with the face filling it, and an OtpInput's cells through size, on phones of both platforms.
 func TestTouchControlSizingFromTSX(t *testing.T) {
 	files := fstest.MapFS{"App.tsx": {Data: []byte(`import { mount, View } from "nsgo";
-import { Button, OtpInput } from "nsgo/ui";
-mount(() => <View style={{width: 320, alignItems: "flex-start"}}>
-    <Button testID="action" size="large" style={{width: "100%"}}>Continue</Button>
-    <Button testID="custom" style={{width: "50%", height: 50}}>Custom</Button>
-    <OtpInput testID="code" length={4} size={50} cellHeight={52} cornerRadius={10} label="Code" />
-</View>);`)}}
+import { Button, OtpInput, setAdapt } from "nsgo/ui";
+mount(() => {
+    setAdapt({ touch: "auto" });
+    return <View style={{width: 320, alignItems: "flex-start"}}>
+        <Button testID="action" size="large" style={{width: "100%"}}>Continue</Button>
+        <Button testID="custom" style={{width: "50%", height: 50}}>Custom</Button>
+        <OtpInput testID="code" length={4} size={50} cellHeight={52} cornerRadius={10} label="Code" />
+    </View>;
+});`)}}
 	for _, os := range []core.OS{core.OSIOS, core.OSAndroid} {
 		t.Run(string(os), func(t *testing.T) {
 			app := nsgotest.Start(t, compiler.App(files, "App.tsx"), nsgotest.Size(390, 844),
@@ -419,5 +422,39 @@ mount(App);`)}}
 	after := app.Find("language")
 	if after.Props.Label != "Langue" || after.ID != before.ID || !after.Focused {
 		t.Fatalf("label = %q, same view = %t, focused = %t", after.Props.Label, after.ID == before.ID, after.Focused)
+	}
+}
+
+func TestAdaptAndDialogBackdropStyleFromTSX(t *testing.T) {
+	decl := tsx.Declarations()["types/nsgo/ui.d.ts"]
+	for _, want := range []string{"setAdapt", "adaptOf", "TouchMode", "CompactMode", "SystemMode", "interface Adapt", "backdropStyle?: StyleProp<ViewStyle>"} {
+		if !strings.Contains(decl, want) {
+			t.Fatalf("nsgo/ui declarations missing %q", want)
+		}
+	}
+	files := fstest.MapFS{"App.tsx": {Data: []byte(`import { mount, signal, Text, View } from "nsgo";
+import { adaptOf, Button, Dialog, setAdapt } from "nsgo/ui";
+function App() {
+    setAdapt({ touch: "on", compact: "off", system: "off" });
+    const a = adaptOf();
+    const open = signal(true);
+    return <View style={{ width: 640, height: 480 }}>
+        <Text testID="adapt">{a.touch + ":" + a.compact + ":" + a.system}</Text>
+        <Button testID="btn">Tap</Button>
+        <Dialog testID="dlg" open={open()} backdropStyle={{ backgroundColor: "#11223380" }}>
+            <Text>Hello</Text>
+        </Dialog>
+    </View>;
+}
+mount(App);`)}}
+	app := nsgotest.Start(t, compiler.App(files, "App.tsx"), nsgotest.Size(640, 480), nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop}))
+	if got := app.Find("adapt").Text; got != "on:off:off" {
+		t.Fatalf("adaptOf() = %q, want on:off:off", got)
+	}
+	if h := app.Find("btn").Frame.Size.Height; h < 40 {
+		t.Fatalf("touch-adapted button height = %v, want >= 40", h)
+	}
+	if !app.Exists("text:Hello") {
+		t.Fatal("dialog content did not render")
 	}
 }

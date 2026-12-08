@@ -105,7 +105,8 @@ func (r *runtime) keymap() js.Value {
 		}
 		opt := r.options(options)
 		ko := core.KeyOptions{Repeat: opt.bool("repeat", false), OverModals: opt.bool("overModals", false), YieldsToMenu: opt.bool("yieldsToMenu", false),
-			When: map[string]core.KeyWhen{"always": core.KeyAlways, "notEditing": core.KeyNotEditing}[opt.str("when", "")]}
+			FocusWithin: r.labelRef(opt.get("focusWithin")),
+			When:        map[string]core.KeyWhen{"always": core.KeyAlways, "notEditing": core.KeyNotEditing}[opt.str("when", "")]}
 		owner := r.cx.Child()
 		owner.Run(func() {
 			for _, k := range order {

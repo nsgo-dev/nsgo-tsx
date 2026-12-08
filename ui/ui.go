@@ -144,7 +144,9 @@ var enums = []tsx.Option{
 	tsx.Enum(map[string]ui.Size{"default": ui.SizeDefault, "small": ui.SizeSmall, "large": ui.SizeLarge}),
 	tsx.Enum(map[string]ui.SpinnerVariant{"ring": ui.SpinnerRing, "spokes": ui.SpinnerSpokes}),
 	tsx.Enum(map[string]ui.StepStatus{"upcoming": ui.StepUpcoming, "current": ui.StepCurrent, "complete": ui.StepComplete, "failed": ui.StepFailed}),
-	tsx.Enum(map[string]ui.SwitchVariant{"default": ui.SwitchDefault, "system": ui.SwitchSystem}),
+	tsx.Enum(map[string]ui.TouchMode{"off": ui.TouchOff, "auto": ui.TouchAuto, "on": ui.TouchOn}),
+	tsx.Enum(map[string]ui.CompactMode{"off": ui.CompactOff, "auto": ui.CompactAuto, "on": ui.CompactOn}),
+	tsx.Enum(map[string]ui.SystemMode{"off": ui.SystemOff, "auto": ui.SystemAuto, "on": ui.SystemOn}),
 	tsx.Enum(map[string]ui.TabsVariant{"segmented": ui.TabsSegmented, "underline": ui.TabsUnderline}),
 	tsx.Enum(map[string]ui.TabsIndicatorFit{"tab": ui.TabsIndicatorTab, "content": ui.TabsIndicatorContent}),
 	tsx.Enum(map[string]ui.ToastType{"plain": ui.ToastPlain, "info": ui.ToastInfo, "success": ui.ToastSuccess, "warning": ui.ToastWarning,
@@ -252,6 +254,10 @@ func init() {
 	tsx.Register(module, map[string]core.Node{"Tree": Tree{}}, options(tsx.Event("OnSelectedChange", "selected"), tsx.Event("OnActivate", "id"))...)
 	tsx.Register(module, map[string]core.Node{"Toasts": Toasts{}}, options()...)
 	tsx.Register(module, map[string]core.Node{"TabShell": TabShell{}}, options(tsx.Event("OnChange", "index"))...)
+	tsx.RegisterFunctions(module, map[string]any{
+		"setAdapt": ui.SetAdapt,
+		"adaptOf":  ui.AdaptOf,
+	})
 }
 
 // Icon draws Name, Size points square in Color, the text's when nil.
