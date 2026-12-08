@@ -15,6 +15,7 @@ NSGo TSX runs apps written in TSX on NSGo, a cross-platform native UI engine in 
 ## Working with the user
 
 - Commit or push only when the user asks.
+- An explicit request to publish a named version covers the release commit, tag and pushes; requests to prepare a release, edit documents or record release rules do not.
 - When an agent creates or comments on an issue or pull request, end it with the agent's model, such as `🤖 Claude Opus 5.5`.
 - Bring a branch up to date with `main` by rebasing onto it, never by merging; push with `--force-with-lease`.
 - Move the NSGo pin, to a release or a pseudo-version of its `main`, only with the changes it needs here, in one pull request.
@@ -27,9 +28,11 @@ Run `go tool nsgo check` and `go tool nsgo test` from the repository root, never
 
 - Update a document only when a fact its reader needs changes, and repair documents you touch instead of only appending to them.
 - Avoid secondary labels and descriptions that restate a heading or value; let the layout explain.
-- Write only what code and comments cannot show: purpose, boundaries and reasons.
-- Keep each document within its budget: 16 KiB for a README or a subject, 12 KiB for `ARCHITECTURE.md`, 4 KiB for this file.
+- Write only what code and comments cannot show: purpose, boundaries and reasons, not names, fields, defaults or step-by-step behavior.
+- Keep each document within its budget (16 KiB for a README or a subject, 12 KiB for `ARCHITECTURE.md`, 4 KiB for this file); check size after editing and trim when over.
 - Keep `docs/<lang>/`, the guides for app authors, current with the code; `en/` and `zh/` mirror each other, and the other languages follow them.
-- Record completed user-visible outcomes as one-clause bullets crediting each pull request's author, such as `(#12 by @alice)`, in a fragment under [`changelog.d/`](changelog.d/README.md), never in `CHANGELOG.md`, which a release fills from the fragments.
+- Record user-visible outcomes as one-clause bullets crediting PR authors (`(#12 by @alice)`) in a kebab-case fragment under [`changelog.d/`](changelog.d/README.md) with Keep a Changelog `###` headings, never in `CHANGELOG.md`.
+- At release time, integrate `changelog.d/` into `CHANGELOG.md`, and remove the published section once its GitHub Release is live.
 - Track planned work and gaps in GitHub Issues, never a roadmap file.
 - Keep `README.md` and `README.zh-CN.md` equivalent; everything else, including code comments, is English.
+- Keep documentation on the code branch and reconcile it during merges.

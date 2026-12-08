@@ -12,8 +12,8 @@ How a bundle becomes NSGo elements: the reactive runtime, Go components, classes
 - Host elements are made detached, their props set one at a time. Dynamic children are a render effect reconciling the nodes it inserted with Solid's `reconcileArrays`, as `dom.rs` does.
 
   Props decode into `core`'s element structs: an NSH prop sets the field of the same meaning; a prop `core` lacks is added to `core`, so Go apps gain it too; one not decoded is logged once. A prop set to `undefined` makes the element's props again from the others.
-- A failure of what JS calls is an `Error`, or the built-in error a `tsx.JSError` names (`TypeError`, `RangeError`), with a stable `code` (`core.ErrorCode`, NSH's `codes`): `core.Error`'s, the storage quota's, a host's and I/O's, with `permission` and `resource` where a capability refused it.
-- Style objects decode every NSH style key into `core.Style`: colors through `core.ParseColor` (`oklch()` and `color-mix()` included), shadows, gradients, filters and positions through `core`'s CSS parsers, `env()` and `calc(env() + …)` in paddings and margins, transform steps, transitions and keyframes.
+- A failure of what JS calls is an `Error` (or the built-in error `tsx.JSError` names) with a stable `code` (`core.ErrorCode`), plus `permission` and `resource` when a capability refused it.
+- Style objects decode every NSH style key into `core.Style` via `core`'s CSS parsers (colors, shadows, gradients, filters, `env()`, `calc()`, transforms, transitions and keyframes).
 
   An animated node in `opacity`, a color or a transform step binds `Style.Animated`. A number that is not finite leaves its key unset.
 - `ios`, `android`, `desktop` and `web` props set their keys where they apply (the web takes `desktop`'s too in the desktop idiom), clearing the keys an object no longer has.
@@ -36,7 +36,7 @@ A host tag's props are signals set one at a time and its component is made as th
 
   Plain undefined props are absent; a reactive getter stays installed while undefined and reads its `Default` value, the type's zero otherwise, without remounting. `Default("Max", float64(100))` gives a slider its default range, and Video's undefined volume reads 1.
 - `func(...)` without results is an event, its arguments given to the handler as NSH's objects; `func(...) core.Node`, with or without a leading `*core.Scope`, renders what the prop's function returns, its getters read as the region renders.
-- `core.Node` is a slot, `[]core.Node` named `Children` the children, `Class` and `Style` the element's classes and its style with the state styles, `XClass` and `XStyle` a part's, `Ref` a `*core.Ref` or the component's own ref, whose methods the `ref` prop gets, as NSH's: with the component's `node`, and what a method returns in a promise.
+- `core.Node` is a slot, `[]core.Node` named `Children` the children, `Class`/`Style` (and `XClass`/`XStyle`) the classes and styles, and `Ref` a `*core.Ref` or component ref whose methods `ref` exposes as promises.
 - Props are the fields in lower camel case; `Label` is `accessibilityLabel`, `Hint` `accessibilityHint`, `XLabel` `xAccessibilityLabel`, and a bool `NoX` the prop `x` negated, true unless set.
 
   `Rename` gives another name, and `Flag` a choice of names a bool field reads (`DiffView`'s `layout`, `Unified`). `Omit` leaves a field out, and `Preset` leaves it out set to a value, as `TextView`'s typography and the `Editor`'s look of diagnostics are NSH's in TSX.
@@ -82,16 +82,16 @@ An icon prop takes a name `ui.Icons` gave or an SVG document. An app lists the L
 
 ### Modules
 
-- `nsgo`: the reactive API, `mount`, `context`, `split`, `ErrorBoundary`, `resource`, the primitives (the shader elements among them, whose WGSL `core.CompileWGSL` compiles: `shader.go`; a page's and a dialog's `transitionShader` too), the environment's accessors, `token`, animation (`createAnimatedValue`, `AnimatedNode`, `AnimatedValue`, `Animated`, `Easing`, `LayoutAnimation`, `createMotion`, `motions`, on `core`'s animated nodes and animations), `PanResponder` and the responder props (on `core.Responder`, whose `OnTerminationRequest` asks), Canvas 2D (recording into the `core.Drawing` its `Draw` gets, animated arguments bound), `Keyboard`, `keymap`, `Clipboard` (whose `readImage` rejects an image it cannot read), `Storage`, `Picker` (whose `takePhoto` is `core.TakePhoto`'s), `Speech` (on `core.StartSpeech`), `Notifications` (on core's notifications), `AuthSession` (on `core.AuthSession`), `openUrl`, `announce`, `setAccessibilityFocus`, `nativeComponent` and `host`.
+- `nsgo`: reactive primitives, `mount`, `context`, `split`, `ErrorBoundary`, `resource`, host and shader elements, environment/theme accessors, animations, gestures, Canvas 2D, platform services (`Keyboard`, `Storage`, `Permissions`, etc.), `nativeComponent` and `host`.
 - `host` reaches the embedding app through the [host channel](https://github.com/nsgo-dev/nsgo/blob/main/docs/architecture/embedding.md#the-host-channel): `call` (a promise of the handler's answer), `post`, `on` and `params`.
-- The web APIs (`web.js` over Go's `net/http`, UTF-8, base64 and URL parsing): `fetch`, `Headers`, `Request`, `Response`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `AbortController`, `Event`, `EventTarget`, `Blob`, `File`, `FormData`, readable, writable and transform streams, `structuredClone`, `atob`, `btoa` and `performance`.
+- Web APIs (`web.js` over Go's `net/http`, UTF-8, base64 and URL parsing): `fetch`, `URL`, `TextEncoder`/`TextDecoder`, `AbortController`, `Event`/`EventTarget`, `Blob`/`File`/`FormData`, streams, `structuredClone`, `atob`/`btoa` and `performance`.
 
   `fetch` reads `http`, `https`, `data:` and `file:` URLs.
 - `nsgo/mobile` and `nsgo/desktop` are importable everywhere; where they do not apply their calls do nothing and their components render nothing.
-- `nsgo/gamepad` exposes connected game controllers (`pads`, reactive on connect/disconnect), per-frame snapshots (`state`), capability/platform availability (`supported`), and the W3C Standard Gamepad index constants (`Button`, `Axis`), held to the `gamepad` capability (`core.AccessGamepad`).
+- `nsgo/gamepad` exposes connected game controllers (`pads`, `state`, `supported`, `Button`, `Axis`), held to the `gamepad` capability (`core.AccessGamepad`).
 - `nsgo/audio` exposes the audio package's sounds on `Scope.LoadSound` (`loadSound`, a URI only, and `supported`) with a handle for each playback, held to the `audio` capability (`core.AccessAudio`).
 
-  It has no limit setter: a package's scope is restricted, so core keeps its sounds within NSH's default quotas whatever `audio.SetSoundLimits` set, and a load past one rejects with `ERR_NSH_QUOTA_EXCEEDED` and the reason `quota-exceeded`. It has no `AudioPlayer` yet ([roadmap](https://github.com/nsgo-dev/nsgo/blob/main/docs/roadmap.md#games)).
+  It has no limit setter: a package's scope is restricted, so core keeps its sounds within NSH's default quotas whatever `audio.SetSoundLimits` set, and a load past one rejects with `ERR_NSH_QUOTA_EXCEEDED` and the reason `quota-exceeded`. It has no `AudioPlayer` yet.
 - `nsgo/updater` exposes Go's `updater` package (`checkForUpdate`, `checkInBackground`, `checkDaily`, `capability`, `status`, `setAutomaticChecks`, `setAutomaticDownloads`, `setChannel`) on the same platform updaters ([updates](https://github.com/nsgo-dev/nsgo/blob/main/docs/architecture/updates.md)).
 
   Like `nsgo/desktop` and `nsgo/web`, it is withheld from `SandboxModules` by default because update checks, installs, restarts and updater preferences act on the host app; hosts opt a sandbox in through `Sandbox.Modules`.

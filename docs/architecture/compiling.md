@@ -7,19 +7,21 @@ How TSX becomes a bundle, ahead of time or as an app starts, and how the `nsgo` 
 `bundler` compiles with esbuild's Go API, so no Node is needed, and imports no runtime, so the TSX plugin that links it builds again only when `core` or the bundler changes:
 
 - Each module goes through esbuild's transform: TypeScript stripped, syntax lowered to ES2020 and `import()` to `require`, JSX in its classic form (`__jsx(tag, props, ...children)`, with React's whitespace rules), as CommonJS, and `import.meta.url` its file's `file:` URL.
-- `jsx.go`, a port of `jsx.rs`, reads that with moejs's parser (`syntax`) and writes each call as NSH's compiler does: host elements made in place (`element`, `prop`, `bindProp`, `append`, `insert`), components called with getters for what changes, `If` and `Each` as `cond` and `each`.
+- `jsx.go` (a port of `jsx.rs`) parses that with moejs's `syntax` package and lowers host elements in place, components with getters for changing props, and `If`/`Each` as `cond`/`each`.
 
   Its source map is composed with esbuild's.
 - Tags and refs resolve through the module's scopes (`scope.go`), TypeScript's `declare`d names among them, as Oxc's scopes resolve them for NSH.
 - esbuild bundles the modules from an `fs.FS` into one script with its source map inline.
 
   A bare import is a module the runtime serves (NSGo's, or one an app registered) and stays a `require`; an app imports its own files by relative paths, a directory's (`".."`) its index, and JSON.
-- An imported image is an `ImageAsset` (`{ url, size }`): its size in points read as it compiles (an `@2x` file at half its pixels), its bytes inlined as a `data:` URL the runtime keeps under the `url` it answers with, `asset:/` and its path, so it ships on every target, and images and `fetch` read it by that URL. Density variants beside it (`logo@2x.png`) add their `scales` and `variants`, `data:` URLs too, of which the core mounts the one for the screen's pixel ratio (`ImageSource.Variants`).
+- An imported image becomes an `ImageAsset` (`{ url, size }`) with point dimensions read at compile time (`@2x` halved) and bytes inlined under `asset:/<path>` so images and `fetch` read it on every target.
 
-  An imported font is its family name, its bytes inlined and registered as its module runs, before the app mounts (`Scope.RegisterFont`). A WOFF or WOFF2 file is unpacked as it compiles (`internal/woff`, which only the bundler links), so no text engine meets one, though a font's bytes then ship uncompressed in the bundle; NSH unpacks them as it registers them, which would link Brotli into every app. WOFF2 collections are refused.
-- The TSX plugin's settings in the `nsgo.yaml` beside the entry name the app's `theme` ([themes](https://github.com/nsgo-dev/nsgo/blob/main/docs/architecture/themes.md#theme-files)), extend Tailwind's under `tailwind` ([themes](https://github.com/nsgo-dev/nsgo/blob/main/docs/architecture/themes.md#tailwind)) and set the default `status_bar`; the bundle's first line hands them to the runtime (`nsgo:rt`'s `setup`). They are the plugin's, not `nsgo.yaml`'s top level, so NSGo knows nothing of TSX; the bundler finds the plugin by its name, `tsx`, as `nsgo` names plugins, and refuses the old top-level keys.
+  Density variants beside it (`logo@2x.png`) inline their `scales` and `variants` so `core` mounts the one matching the screen's pixel ratio (`ImageSource.Variants`).
 
-  The tool reads both from the app's directory; compiled as it starts, the app embeds them too.
+  An imported font is its family name, its bytes inlined and registered as its module runs, before the app mounts (`Scope.RegisterFont`). A WOFF or WOFF2 file is unpacked at compile time (`internal/woff`, linked only by the bundler), so no text engine meets one; WOFF2 collections are refused.
+- The TSX plugin's settings in `nsgo.yaml` configure `theme`, `tailwind` extensions ([themes](https://github.com/nsgo-dev/nsgo/blob/main/docs/architecture/themes.md)) and `status_bar`; the bundle's first line hands them to `nsgo:rt`'s `setup`.
+
+  Keeping them under the plugin (`tsx`) rather than `nsgo.yaml`'s top level keeps NSGo unaware of TSX; the bundler refuses the old top-level keys. The tool reads them from the app directory, and start-time compilation embeds them too.
 - NSH's compiler tests are its tests (`jsx_test.go`), with its errors: lowercase tags, unknown tags with the import to write, text outside `<Text>`.
 
 ### Split bundles
@@ -73,6 +75,14 @@ A directory with `nsgo.yaml` but no Go, such as the TSX app a package holds, get
 
 ## Templates
 
-This module holds the TSX templates, `template/tsx`, `template/mixed`, `template/notes`, `template/server-todolist` and `template/plugin`, which `nsgo init -template github.com/nsgo-dev/nsgo-tsx#<name>` downloads and renders as NSGo's tool renders any module's template: a main package embedding the sources, `App.tsx`, `app.test.tsx`, `tsconfig.json` and an `nsgo.yaml` enabling the TSX plugin, whose tool `nsgo init` then adds to `go.mod`; `mixed`'s `App.tsx` imports a Go component, function and class `native.go` registers under `<slug>/native`, `notes` lists and edits notes on a `nsgo/base` navigation stack with `nsgo/ui`'s controls and keeps them in `Storage`, `server-todolist` pairs a TSX to-do list with NSGo's `template/server-todolist` gin, GORM and Postgres server, started by `dev.services` under `nsgo dev` or in-process on SQLite through `devserver.go` under `-services=false`, and `plugin` scaffolds a dynamic TSX plugin package declaring `limits: default` and `capabilities` in `nsgo.yaml`, previewable locally with `nsgo dev` and packaged into a signed `.nsgopkg` with `nsgo tsx publish`.
+This module holds the TSX templates under `template/`, which `nsgo init -template github.com/nsgo-dev/nsgo-tsx#<name>` renders and pins the TSX plugin in `go.mod`:
 
-Their Go files end in `.tmpl`, so neither Go nor the tool takes them for this module's own packages. `internal/templatetest` writes each as `nsgo init` would, against this checkout and the NSGo it pins, checks and tests the app, and keeps `template/server-todolist`'s server and client files byte-for-byte in step with the pinned NSGo's `template/server-todolist`.
+| Template | Contents |
+| --- | --- |
+| `tsx` | Starter main package embedding `App.tsx`, `app.test.tsx`, `tsconfig.json` and `nsgo.yaml` |
+| `mixed` | Adds `native.go` registering a Go component, function and class under `<slug>/native` |
+| `notes` | Offline notes app on a `nsgo/base` navigation stack with `nsgo/ui` controls and `Storage` |
+| `server-todolist` | TSX to-do list paired with NSGo's gin/GORM/Postgres server (`-services=false` runs SQLite via `devserver.go`) |
+| `plugin` | Standalone TSX plugin package declaring `limits: default` and `capabilities` for `nsgo tsx publish` |
+
+Their Go files end in `.tmpl`, so neither Go nor the tool takes them for this module's own packages. `internal/templatetest` renders, checks and tests each template against this checkout and keeps `template/server-todolist`'s server and client files byte-for-byte in step with the pinned NSGo template.

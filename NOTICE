@@ -1,5 +1,5 @@
 NSGo TSX
-Copyright 2026 ONEO <https://oneo.me>
+Copyright 2026 NSGo
 
 NSGo TSX is a Go port of the TSX runtime and bundler of Native Shell (NSH), https://github.com/longbridge/nsh,
 Copyright 2026 Longbridge <https://longbridge.com>, licensed under the Apache

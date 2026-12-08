@@ -1,6 +1,6 @@
 # NSGo TSX architecture
 
-NSGo TSX runs apps written in TSX on [NSGo](https://github.com/nsgo-dev/nsgo): they import `nsgo`, `nsgo/base`, `nsgo/ui`, `nsgo/mobile`, `nsgo/desktop` and `nsgo/test`, have NSH's props, events, style keys, Tailwind classes and behavior, and become NSGo's elements, which NSGo's engine lays out and its backends show. Each part began as a Go port of its counterpart in [Native Shell (NSH)](https://github.com/longbridge/nsh); from 2026-11-08 TSX grows its own way (decided by the user), so nothing checks it against NSH's apps ([engines and NSH](docs/architecture/engines.md)).
+NSGo TSX runs apps written in TSX on [NSGo](https://github.com/nsgo-dev/nsgo): they import `nsgo`, `nsgo/base`, `nsgo/ui`, `nsgo/mobile`, `nsgo/desktop` and `nsgo/test`, have NSH's props, events, style keys, Tailwind classes and behavior, and become NSGo's elements, which NSGo's engine lays out and its backends show. Each part began as a Go port of its counterpart in [Native Shell (NSH)](https://github.com/longbridge/nsh); TSX grows its own way, so nothing checks it against NSH's apps ([engines and NSH](docs/architecture/engines.md)).
 
 An app embeds its sources and names its entry; the `nsgo` tool compiles it ahead for builds through this module's plugin, and `go run` and `go test` compile it as it starts:
 
@@ -38,7 +38,7 @@ func main() { nsgo.Run(compiler.App(src, "App.tsx")) }
 - When NSGo changes `core`'s element API, `base`, `ui` or the plugin contract, this module moves its pin and catches up, as games do (nsgo-dev/nsgo#3158).
 - What TSX needs of NSGo that its public API lacks is added to NSGo, never reached around: no copies of NSGo's internals, no `go:linkname`.
 - `core.Element` is the part of NSGo's `core` only TSX uses: elements built one change at a time, and region elements that mount Go nodes, so Go components take TSX children and TSX shows Go components.
-- Go code, an app's and its components', is trusted native code; only TSX is signed, sandboxed and held to capabilities (decided by the user, 2026-11-08).
+- Go code, an app's and its components', is trusted native code; only TSX is signed, sandboxed and held to capabilities.
 - Registration configures the process before apps start: `tsx.Register` and its kin panic once an app has started, and into NSGo's own modules (`nsgo`, `nsgo/...`) from outside this module and NSGo's.
 - The plugin compiles an app's bundles ahead into its package, so packages ship no compiler and the `nsgo` tool links none of TSX.
 - Mini programs and mini games run Go apps alone: the plugin refuses their builds of an app linking `tsx`, and `tsx` built for them returns `tsx.ErrUnsupported`.

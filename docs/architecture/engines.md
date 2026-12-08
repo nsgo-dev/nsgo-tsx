@@ -1,6 +1,6 @@
 # Engines and NSH
 
-TSX began as a Go port of NSH's TypeScript runtime, part by part; from 2026-11-08 it grows its own way (decided by the user), so nothing checks it against NSH's apps. This subject maps the ports, explains the two JavaScript engines, and records where TSX departs from NSH.
+TSX began as a Go port of NSH's TypeScript runtime, part by part; it now grows its own way, so nothing checks it against NSH's apps. This subject maps the ports, explains the two JavaScript engines, and records where TSX departs from NSH.
 
 ## The ports
 
@@ -27,7 +27,7 @@ Read the NSH file before changing its port, and keep the port's names and order 
 
 ## The engines
 
-[moejs](https://github.com/MoeForge/moejs) runs the JS on every target but the web: pure Go, so it builds everywhere. It replaced goja and NSGo's fork of it (decided by the user, 2026-12-03): on NSGo's workloads it runs JS two to seven times as fast with a fraction of the allocations, calls between Go and JS take half the time, and it holds a realm to a measured heap limit. On the web the page's own engine runs it, as NSH 0.4.0's does (decided by the user, 2026-11-08), which keeps the engine out of the WebAssembly. `internal/js` defines the runtime, value and object operations TSX uses on both engines.
+[moejs](https://github.com/MoeForge/moejs) runs the JS on every target but the web: pure Go, so it builds everywhere. It replaced goja for faster JS execution, fewer allocations, cheaper Go/JS calls and a measured heap limit per realm. On the web the page's own engine runs it, keeping the engine out of WebAssembly. `internal/js` defines the runtime, value and object operations TSX uses on both engines.
 
 The native adapter (`moejs*.go`) works on moejs's `engine` package: a call from Go into JS runs the promise jobs as the outermost one returns, and a Go panic unwinds the JS frames to the Go code that called JS, which finds the realm restored (`CallState`). It makes Go values objects whose prototype holds their type's methods and fields, as the browser adapter does. The browser adapter implements the operations through `syscall/js`.
 
@@ -49,7 +49,9 @@ What moejs lacks, and the answer:
 
 - **ES modules and `import()` of a bundle's own modules**: esbuild links the app into one script and lowers `import()`; imports of NSGo's modules become `require` of the modules the runtime makes.
 - **Bytecode in packages**: bundles carry source, compiled as they load.
-- **An async context**: moejs has no built-in async context hook and drops its own job queue on interrupt, so the moejs adapter wraps `Promise` and `Promise.prototype.then` before hardening freezes them (routing `await` through `then` as well), captures the `AsyncContextTracker` context at registration time, and drains reactions one by one from a Go-managed queue—untracked as QuickJS's run after the effect in NSH, under the owner of the call that registered each reaction, and retaining independent calls' queued reactions across a budget cut (`SetPromiseJobFilter`, `DrainPromiseJobs`).
+- **An async context**: moejs has no built-in async context hook and drops its own job queue on interrupt. The adapter wraps `Promise` and `Promise.prototype.then` before hardening freezes them to capture `AsyncContextTracker` at registration time.
+
+  Reactions drain one by one from a Go-managed queue under the registering call's owner, untracked, so a budget cut fails only that call while independent calls' queued reactions continue (`SetPromiseJobFilter`, `DrainPromiseJobs`).
 - **Locale data**: moejs's `Intl` has eleven languages and no `Collator`, so `intl.go` gives `Intl.NumberFormat`, `PluralRules` and `Collator` CLDR's data through `golang.org/x/text`, dates in English, and patches `Number`, `Date` and `String`'s locale methods.
 - **Speed**: slower than V8 and about QuickJS's, so NSH's first performance rule still holds: only the app's code is JS.
 
@@ -59,9 +61,9 @@ The adapters share the method sets in `runtime.go` and `value.go`. `Runtime.ToOb
 
 Each `js.Runtime` on the web is a realm of its own, a hidden iframe of the page's origin, removed with the app: a bundle runs in it as a script, and what the runtime installs (`require`, `nsgo:rt`, the web APIs, timers on the app's clock, `Date` reading it) is its globals, as on moejs. The iframe is no sandbox: the app has the page's authority.
 
-- A release's page makes that iframe and loads into it, before the app starts, the scripts its realm runs: `websrc`'s sources (the helpers, `web.js`, the props helpers, `Date`'s patch and the sandbox's hardening), which the TSX plugin gives the site as `nsgo-runtime.<hash>.js`, and the app's bundle and chunks beside them ([tool](compiling.md#the-tool-plugin)).
+- A release's page loads the realm scripts before start: `websrc`'s runtime helpers (`nsgo-runtime.<hash>.js`) plus the app's bundle and chunks ([tool](compiling.md#the-tool-plugin)).
 
-  Each registers itself on the realm's `__nsgoPrograms` or `__nsgoScripts`, and the runtime calls what it finds there, so nothing is compiled from a string and a `Content-Security-Policy` needs no `'unsafe-eval'`. A build that ships none (a dev build, a test) has the runtime make its own iframe and compile the sources, which such a policy forbids, as does a package `tsx.View` runs: only the first runtime takes the page's iframe, and a sandbox's realm and package are its own.
+  Each registers itself on the realm's `__nsgoPrograms` or `__nsgoScripts`, so nothing compiles from strings and CSP needs no `'unsafe-eval'`. Dev, test and `tsx.View` builds create their own iframe and compile sources dynamically.
 
 - Primitives are copied into Go and objects are handles; Go functions are JS functions calling back through one `syscall/js` function by ID, Go values objects whose prototype holds their type's methods and fields, both let go of when JS collects them (`FinalizationRegistry`).
 
@@ -73,9 +75,9 @@ Each `js.Runtime` on the web is a realm of its own, a hidden iframe of the page'
   On moejs a continuation runs under the owner of the call that registered it. The page engine runs the continuation in a separate turn under the app root. `nsgotest`'s headless runs give the page its turn as they settle on the web.
 - The page's `Intl` is the browser's; `intl.go` is moejs's alone.
 - The page's engine cannot be interrupted while JavaScript runs. `CallTotal` can drop NSGo's waiting work after control returns to Go. The browser supplies the stack depth, and sandbox hardening applies.
-- A sandbox with `Capabilities`, `Grant` or `DisableStorage` runs on the web in an opaque-origin `<iframe sandbox="allow-scripts">` (without `allow-same-origin`) with a nonce-locked `Content-Security-Policy` (`default-src 'none'; connect-src 'none'; ...`) and neutralized browser globals, reaching the host's Go-backed capabilities, reactive tree and timers over a private `MessagePort` transferred at bootstrap (`isolated.go`, `internal/js/isolated_browser.go`, `websrc/isolated.js`).
+- A sandbox with `Capabilities`, `Grant` or `DisableStorage` runs on the web in an opaque-origin `<iframe sandbox="allow-scripts">` with strict CSP (`default-src 'none'; connect-src 'none'`) and neutralized globals.
 
-  No untrusted package code runs in the host page's origin, so it cannot reach the page's `XMLHttpRequest`, `WebSocket`, clipboard, `localStorage`, cookies, trust store or window. JS hosts without a DOM iframe refuse such a sandbox with `ErrUnisolated`. Setting `Sandbox.WebUnisolated` still opts into running the bundle in a same-origin iframe with the page's authority (without restoring disabled NSGo `Storage`).
+  It reaches Go-backed capabilities, the reactive tree and timers over a private `MessagePort` (`isolated.go`, `internal/js/isolated_browser.go`, `websrc/isolated.js`), keeping untrusted code off the host origin's APIs and storage. Hosts without a DOM iframe return `ErrUnisolated`; `Sandbox.WebUnisolated` opts back into a same-origin iframe.
 
 ## Where this departs from NSH
 
@@ -103,4 +105,4 @@ Each `js.Runtime` on the web is a realm of its own, a hidden iframe of the page'
 | `Intl` for every CLDR locale | Numbers, plurals and collation by CLDR; dates in English | `golang.org/x/text` has no date formats |
 | `nsh.json` | `nsgo.yaml` | Configuration is YAML |
 | `nsh check` downloads `tsc` from npm | `go run` builds it | Only Go is assumed |
-| The modules `nsh`, `nsh/*`, `nsh:rt` | `nsgo`, `nsgo/*`, `nsgo:rt` | The product's name (decided by the user, 2026-10-28) |
+| The modules `nsh`, `nsh/*`, `nsh:rt` | `nsgo`, `nsgo/*`, `nsgo:rt` | The product's name |

@@ -8,13 +8,13 @@ How an app delivers TSX it downloads: the package format, keys, certificates, re
 - **Packages** (`.nsgopkg`): a JSON header (the app's ID, name, version and build, the minimum runtime, the signing time, the certificate, the capabilities, a file table with SHA-256s, `critical`), the files, and the release key's signature of all before it.
 
   A package holds the bundle `bundler.Compile` writes, whose assets and source map are inline, so nothing is extracted, and at most one file of kind `extra` after it: metadata of the app's own (`Contents.Extra`), signed and hashed as the bundle is and returned as `Info.Extra` without NSGo parsing it, so a host reads what a plugin declares before running any of its code (#761). Fields and file kinds a runtime does not know are left unused and listed in `Info.Ignored`, and one `critical` names makes it refuse the package.
-- **Capabilities** are the TSX plugin's `capabilities` setting in `nsgo.yaml`'s `plugins`, NSH's keys in snake case (`network` with `hosts` and `http` rules, `fs` with `read` directory roots, `webview` with `hosts`, `input` and `media`, `open_url`, `clipboard`, `picker`, `speech`, `text_to_speech`, `status_bar`, `notifications`, `biometrics`, `sign_in_with_apple`, `purchases`, `secrets`, `audio`, `gamepad`, `auth_session`, `permissions` listing allowed permission keys, `host`), read strictly by the plugin and leniently by runtimes (`ParseCapabilities`): an unknown capability is not granted and an unknown key inside one drops it, so what a runtime does not know never widens access.
+- **Capabilities** are configured under the TSX plugin's `capabilities` key in `nsgo.yaml` in snake case (`ParseCapabilities`), read strictly by the plugin and leniently by runtimes.
 
-  The signer names `capabilities` in `critical`, so a runtime that does not know them refuses the package rather than granting all. A package without them is granted none.
+  An unknown capability is not granted and an unknown key inside one drops it, so older runtimes never widen access. The signer names `capabilities` in `critical`, so a runtime that does not understand them refuses the package; a package without capabilities is granted none.
 - **Runtime versions.** `pkg.RuntimeVersion` is the NSGo release it ships in, 0.2.0. A package names the oldest runtime it runs on, by default the signing tool's.
 
   A package runs on every later runtime, so once TSX ships nothing its modules expose is removed or renamed, as NSH's `compatibility.md` rules.
-- **Verifying.** `Trust.Verify` checks the certificate against the trusted roots, the release key and the package against the trusted roots' revocation lists, the signature, the certificate covering the app and the signing time, never the current time, so a package outlives its certificate, the minimum runtime, the file table tiling the data and each hash, and the build against the highest accepted.
+- **Verifying.** `Trust.Verify` checks the certificate chain, root revocation lists, signature, app ID, signing time (never current time, so packages outlive certificates), minimum runtime, file hashes and build floor.
 
   `Accept` raises that floor once the host saw the package run, checking the revocations again. A Trust holds each trusted root's newest revocation list, by the root's key ID, and refuses what any of them revokes; a root's lists are cumulative and replace only its own older ones, by a sequence of its own, so during a rotation neither root's list undoes the other's.
 
@@ -36,20 +36,30 @@ Applications can sign their own JSON documents with `pkg.SignDocument` and verif
 
 Pure-TSX over-the-air updates build on signed packages and `pkg.SignDocument` without native binary changes or platform-specific updaters (`pkg/manifest.go`, `ota/`):
 
-- **Signed manifests** (`pkg.Manifest`, context `app:nsgo-ota-v1`): describe the available `.nsgopkg` (`appId`, `version`, `build`, `minRuntime`, `url`, `sha256`, optional `size`, `channel`, `notes`, `expiresAt`, `revocationsUrl`). Signed either directly by a root key (`pkg.SignManifest` / `NSGO_ROOT_KEY`) or by a certified release key carrying its `pkg.Certificate` (`pkg.SignManifestWithCert` / `NSGO_RELEASE_KEY` with `-cert`), and verified by `pkg.OpenManifest` or `Trust.VerifyManifest` (which also enforces release-key revocations).
-- **Client state machine & atomic storage** (`ota.Client`): `CheckAndInstall` fetches and verifies the manifest, checks channel, app ID, bad-package history and monotonic build floor (`max(BuiltinBuild, accepted, current, pending)`), downloads the `.nsgopkg`, checks its SHA-256 and `pkg.Trust.Verify`, and writes the package and `state.json` atomically into the app's data directory (or `localStorage` on the web) as `pending` without hot-replacing the running process.
-- **Trial, promotion and rollback**: on the next start, `Prepare` promotes `pending` to `trial` and persists that state before running any code. Once healthy (after the first mounted frame by default, or via explicit `ConfirmHealthy`), `ConfirmHealthy` calls `Trust.Accept` to raise the minimum accepted build and promotes `trial` to `current`. If the trial throws during mount (`core.Catch` calls `RejectTrial`) or crashes before confirmation (the next `Prepare` sees a leftover `trial`), the package is discarded, its SHA-256 is recorded in `badHashes` so it is not fetched or launched again, and execution rolls back to the previous `current` package or the built-in bundle. Updating the native app to a `BuiltinBuild` at or above the stored OTA build automatically retires the older OTA slot.
-- **Host integration & security boundary** (`ota.App`, `ota.AppWithConfig`): wraps `compiler.App(src, "App.tsx")` and runs OTA packages inside `tsx.View` under `core.Catch`, pinning `Sandbox.Capabilities` to the package's declared capabilities and defaulting `Sandbox.Grant` to empty `pkg.Capabilities{}` when unset so an OTA package can never exceed what the host explicitly grants.
+- **Signed manifests** (`pkg.Manifest`, context `app:nsgo-ota-v1`): describe the available `.nsgopkg` and are signed by a root key (`pkg.SignManifest`) or certified release key (`pkg.SignManifestWithCert`).
+
+  `pkg.OpenManifest` and `Trust.VerifyManifest` verify signatures, expiry and release-key revocations.
+- **Staging** (`ota.Client.CheckAndInstall`): verifies the manifest, enforces channel, app ID, bad-hash history and monotonic build floor, downloads and verifies the `.nsgopkg`, and atomically stages it as `pending` without hot-replacing the running process.
+- **Trial and rollback**: on next start, `Prepare` promotes `pending` to `trial` before running code; `ConfirmHealthy` calls `Trust.Accept` and promotes `trial` to `current`.
+
+  A mount error (`core.Catch` calling `RejectTrial`) or pre-confirmation crash discards the trial, records its SHA-256 in `badHashes`, and rolls back to `current` or the built-in bundle. A native upgrade with `BuiltinBuild` at or above the stored OTA build retires the older OTA slot.
+- **Host integration** (`ota.App`, `ota.AppWithConfig`): wraps `compiler.App` and runs OTA packages in `tsx.View` under `core.Catch`, pinning `Sandbox.Capabilities` to the package's declaration and defaulting `Sandbox.Grant` to empty so OTA code cannot exceed host grants.
 
 ## Commands
 
-The TSX plugin's commands, run as `nsgo tsx <command>` (`cmd/nsgo-tsx/sign.go`), drive `pkg`; NSGo's tool names `nsgo tsx` for the `certify`, `verify` and `revoke` it once ran. Keys are base64 text, never files: `nsgo tsx keygen` prints a pair, a 32-byte Ed25519 public key and the seed of its secret one, and writes nothing.
+The TSX plugin's commands (`nsgo tsx <command>`, `cmd/nsgo-tsx/sign.go`) drive `pkg`; NSGo's `nsgo publish` keeps store uploads. Public keys are base64 text in flags and app code; secret keys are read only from environment variables (`NSGO_ROOT_KEY`, `NSGO_RELEASE_KEY`), never files.
 
-Public keys are given as text, in flags and apps' code; secret keys only in the environment, `NSGO_ROOT_KEY` for a root's and `NSGO_RELEASE_KEY` for a release key's, as `NSGO_UPDATES_KEY` gives NSGo's updates', so none sits in a file beside the project, in shell history or in a process list.
+| Command | Role |
+| --- | --- |
+| `keygen` | Print an Ed25519 key pair (base64 public key and secret seed); writes nothing |
+| `certify` | Certify a release key for app IDs and lifetime using `NSGO_ROOT_KEY` |
+| `publish` | Compile the app's TSX entry (or re-sign an existing package) with `nsgo.yaml` metadata and strict `capabilities` into `.nsgopkg` |
+| `verify` | Verify a `.nsgopkg` against `-root` and `-revocations` (or self-check without roots) and print its metadata and capabilities |
+| `manifest` | Inspect a signed `.nsgopkg` and sign an OTA manifest with `NSGO_ROOT_KEY` or `NSGO_RELEASE_KEY` + `-cert` |
+| `verify-manifest` | Verify a signed OTA manifest against `-root` and optional `-revocations` |
+| `revoke` | Sign a root's cumulative revocation list (`-sequence`, optional `-days` expiry) of release key IDs and package hashes |
 
-`certify` has the root certify the release key `-key` for `-apps` and `-days`, writing `-out`, `release.cert` by default, as JSON. `publish` compiles the app's TSX entry, the one its main package runs or `-entry`, else `App.tsx`, and signs it as the app of `nsgo.yaml`, its build `build_number` else Android's code of its version (`project.Config.VersionCode`), with the plugin's `capabilities` setting there (`capabilities.go`, read strictly and in snake case, as every hook reads it), into `build.output`'s `<name>-<version>.nsgopkg`; given a package instead, it signs that again, to `-out`.
-
-It refuses to sign what devices would refuse. `verify` checks a package against the public keys `-root` lists and the revocation list files `-revocations` lists, or without roots against itself alone, and prints what it holds, its capabilities included, warning of a root whose list expired; `manifest` inspects a signed `.nsgopkg` and signs an OTA manifest (`-url`, optional `-cert` for `NSGO_RELEASE_KEY` else `NSGO_ROOT_KEY`, `-channel`, `-notes`, `-days`, `-revocations-url`, `-out`, `ota-manifest.json` by default), and `verify-manifest` checks a signed manifest against `-root` and optional `-revocations`; `revoke` has a root sign list `-sequence` of release key IDs and packages, by SHA-256 or file, a root's lists counting up on their own and each holding all the root revokes, which expires in `-days` when given and otherwise never. NSGo's `nsgo publish` keeps the store uploads.
+`publish` refuses to sign what devices would refuse. Each root's revocation lists count up independently and hold everything that root revokes.
 
 ## Store policies
 
