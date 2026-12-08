@@ -1,0 +1,5 @@
+.nsgo/
+dist/
+*.cert
+*.key
+*.nsgopkg

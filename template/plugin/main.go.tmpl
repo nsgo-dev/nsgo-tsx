@@ -1,0 +1,18 @@
+// Command {{.Name}} previews this TSX plugin locally under nsgo dev;
+// nsgo tsx publish packages App.tsx alone into a signed .nsgopkg.
+package main
+
+import (
+	"embed"
+
+	"github.com/nsgo-dev/nsgo"
+	"github.com/nsgo-dev/nsgo-tsx/compiler"
+)
+
+//go:embed *.tsx nsgo.yaml
+var src embed.FS
+
+// Root is the plugin's entry for local preview and tests.
+var Root = compiler.App(src, "App.tsx")
+
+func main() { nsgo.Run(Root) }

@@ -1,0 +1,46 @@
+import { host, mount, signal, Storage, Text, View } from "nsgo";
+
+// The plugin keeps its waves in its own part of the app's storage, and
+// asks the host who to greet through the host's "greet" handler, which
+// nsgo.yaml declares under capabilities.host.
+function App() {
+  const waves = signal(0);
+  const greeting = signal("{{.Name}}");
+
+  Storage.getItem("waves").then((n) => {
+    if (n != null) waves.set(Number(n));
+  });
+  host.call("greet").then(
+    (g) => greeting.set(String(g)),
+    (e) => {
+      if (e && e.code) greeting.set(String(e.code));
+    },
+  );
+
+  function wave() {
+    const next = waves() + 1;
+    waves.set(next);
+    Storage.setItem("waves", String(next));
+  }
+
+  return (
+    <View class="flex-1 gap-3 p-6">
+      <Text testID="greeting" class="text-2xl font-bold">
+        {greeting}
+      </Text>
+      <Text testID="waves">
+        Waved {waves()} {waves() === 1 ? "time" : "times"}
+      </Text>
+      <View
+        role="button"
+        accessibilityLabel="Wave"
+        onPress={wave}
+        class="self-start rounded-lg bg-blue-600 px-4 py-2 active:opacity-80"
+      >
+        <Text class="text-white">Wave</Text>
+      </View>
+    </View>
+  );
+}
+
+mount(App);

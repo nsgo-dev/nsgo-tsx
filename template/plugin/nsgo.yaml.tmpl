@@ -1,0 +1,26 @@
+name: {{.Name}}
+id: {{.ID}}
+version: 0.1.0
+build_number: 1
+
+dev:
+  # native: this machine's backend; web: the browser; ios: a connected iPhone; ios_simulator; android: a connected device or emulator.
+  target: native
+  # true, the default, rebuilds and restarts on save; false runs once and exits with the app.
+  hot_reload: true
+
+build:
+  output: dist
+  # true opens the output directory after building.
+  open: false
+
+# The TSX plugin compiles, checks, tests, and signs this plugin package.
+# limits: default runs nsgo dev under the same sandbox and capabilities a host grants.
+plugins:
+  github.com/nsgo-dev/nsgo-tsx/cmd/nsgo-tsx:
+    limits: default
+    capabilities:
+      # Declare what this plugin may reach when signed into a .nsgopkg; everything else is refused.
+      host: [greet]
+      # network: { hosts: [api.example.com] }
+      # clipboard: true

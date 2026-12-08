@@ -63,7 +63,7 @@ func tests(req *toolplugin.Request) (*toolplugin.Response, error) {
 	if !found && req.Entry == "" {
 		return nil, nil
 	}
-	name, err := packageName(req.Dir)
+	name, hasGo, err := packageName(req.Dir)
 	if err != nil {
 		return nil, err
 	}
@@ -89,6 +89,14 @@ func tests(req *toolplugin.Request) (*toolplugin.Response, error) {
 	}
 	var thirdParty, testMain string
 	thirdParty = "\t\"github.com/nsgo-dev/nsgo-tsx/tsxtest\""
+	if !hasGo {
+		var imports strings.Builder
+		imports.WriteString(thirdParty)
+		for _, m := range tsxModules {
+			imports.WriteString("\n\t_ \"" + tsxPath + "/" + m + "\"")
+		}
+		thirdParty = imports.String()
+	}
 	if !hasMain {
 		thirdParty += "\n\t\"github.com/nsgo-dev/nsgo/nsgotest\""
 		testMain = "func TestMain(m *testing.M) { nsgotest.Main(m) }\n\n"
@@ -128,21 +136,29 @@ func appFile(name string) bool {
 	return false
 }
 
-// packageName is the name of the package in dir.
-func packageName(dir string) (string, error) {
+// packageName is the name of the package in dir and whether dir has non-test Go files.
+// A directory of TSX alone (such as a dynamic plugin package with no Go files) uses package main.
+func packageName(dir string) (string, bool, error) {
 	fset := token.NewFileSet()
 	matches, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+	var testPkg string
 	for _, file := range matches {
-		if strings.HasSuffix(file, "_test.go") {
-			continue
-		}
 		f, err := parser.ParseFile(fset, file, nil, parser.PackageClauseOnly)
 		if err != nil {
-			return "", err
+			return "", false, err
 		}
-		return f.Name.Name, nil
+		if strings.HasSuffix(file, "_test.go") {
+			if testPkg == "" {
+				testPkg = strings.TrimSuffix(f.Name.Name, "_test")
+			}
+			continue
+		}
+		return f.Name.Name, true, nil
 	}
-	return "", fmt.Errorf("%s has no Go package", dir)
+	if testPkg != "" {
+		return testPkg, false, nil
+	}
+	return "main", false, nil
 }
 
 // hasTestMain reports whether any Go file built in dir already declares a top-level TestMain function.

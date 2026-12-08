@@ -253,6 +253,29 @@ func TestTSXTestsGenerateTestMain(t *testing.T) {
 	})
 }
 
+func TestTSXTestsWithoutGoFiles(t *testing.T) {
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{
+		"App.tsx":      `import { mount, Text } from "nsgo"; mount(() => <Text>Hi</Text>);`,
+		"app.test.tsx": "",
+	})
+	resp, err := tests(&toolplugin.Request{Hook: toolplugin.Test, Dir: dir})
+	if err != nil || len(resp.Files) != 1 {
+		t.Fatalf("tests = %+v, %v", resp, err)
+	}
+	got := resp.Files[0].Content
+	for _, want := range []string{
+		"package main",
+		`_ "github.com/nsgo-dev/nsgo-tsx/ui"`,
+		"func TestMain(m *testing.M) { nsgotest.Main(m) }",
+		"tsxtest.Run(t, appFiles)",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("generated test missing %q:\n%s", want, got)
+		}
+	}
+}
+
 func TestDevReloadsTSX(t *testing.T) {
 	if resp, err := watch(&toolplugin.Request{Dir: t.TempDir()}); err != nil || resp != nil {
 		t.Errorf("an app without TSX entries watches %+v, %v", resp, err)

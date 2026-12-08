@@ -39,20 +39,27 @@ func TestTemplates(t *testing.T) {
 		t.Skip("builds an app for each template")
 	}
 	root := repoRoot()
-	for _, name := range []string{"tsx", "mixed", "server-todolist", "notes"} {
+	for _, name := range []string{"tsx", "mixed", "server-todolist", "notes", "plugin"} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			write(t, filepath.Join(root, "template", name), dir)
-			run := func(args ...string) {
+			runEnv := func(extraEnv []string, args ...string) string {
 				t.Helper()
 				cmd := exec.Command("go", args...)
 				cmd.Dir = dir
 				// Out of this module and any workspace, and with the module proxy on, as an app nsgo init writes is.
 				// GOEXPERIMENT is the app's own: the server template's SQLite uses json/v2.
 				cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOWORK=off", "GOEXPERIMENT=")
-				if out, err := cmd.CombinedOutput(); err != nil {
+				cmd.Env = append(cmd.Env, extraEnv...)
+				out, err := cmd.CombinedOutput()
+				if err != nil {
 					t.Fatalf("go %s: %v\n%s", strings.Join(args, " "), err, out)
 				}
+				return string(out)
+			}
+			run := func(args ...string) {
+				t.Helper()
+				runEnv(nil, args...)
 			}
 			run("mod", "init", data.Module)
 			run("mod", "edit", "-require=github.com/nsgo-dev/nsgo-tsx@v0.0.0", "-replace=github.com/nsgo-dev/nsgo-tsx="+root,
@@ -69,6 +76,9 @@ func TestTemplates(t *testing.T) {
 			}
 			run("tool", "nsgo", "check")
 			run("tool", "nsgo", "test")
+			if name == "plugin" {
+				verifyPluginWorkflow(t, dir, runEnv)
+			}
 			if _, err := os.Stat(filepath.Join(dir, "server")); err == nil {
 				run("test", "./server/...")
 			}
@@ -92,6 +102,57 @@ func TestServerTemplateSharesNSGoServer(t *testing.T) {
 		if string(got) != string(want) {
 			t.Errorf("template/server-todolist/%s differs from NSGo's template/server-todolist/%s: sync from the pinned NSGo", name, name)
 		}
+	}
+}
+
+// verifyPluginWorkflow exercises the end-to-end signing, verification, and TSX-only
+// plugin package workflow on the rendered #plugin template.
+func verifyPluginWorkflow(t *testing.T, dir string, runEnv func(extraEnv []string, args ...string) string) {
+	t.Helper()
+	parseKey := func(out string) (pub, sec string) {
+		for line := range strings.SplitSeq(out, "\n") {
+			if v, ok := strings.CutPrefix(strings.TrimSpace(line), "public:"); ok {
+				pub = strings.TrimSpace(v)
+			}
+			if v, ok := strings.CutPrefix(strings.TrimSpace(line), "secret:"); ok {
+				sec = strings.TrimSpace(v)
+			}
+		}
+		if pub == "" || sec == "" {
+			t.Fatalf("keygen output missing keys:\n%s", out)
+		}
+		return pub, sec
+	}
+
+	rootPub, rootSec := parseKey(runEnv(nil, "tool", "nsgo", "tsx", "keygen"))
+	relPub, relSec := parseKey(runEnv(nil, "tool", "nsgo", "tsx", "keygen"))
+
+	certPath := filepath.Join(dir, "release.cert")
+	runEnv([]string{"NSGO_ROOT_KEY=" + rootSec}, "tool", "nsgo", "tsx", "certify", "-key", relPub, "-apps", "com.example.*", "-out", certPath)
+	runEnv([]string{"NSGO_RELEASE_KEY=" + relSec}, "tool", "nsgo", "tsx", "publish", "-cert", certPath)
+
+	pkgPath := filepath.Join(dir, "dist", data.Name+"-0.1.0.nsgopkg")
+	if _, err := os.Stat(pkgPath); err != nil {
+		t.Fatalf("expected signed package %s: %v", pkgPath, err)
+	}
+	verifyOut := runEnv(nil, "tool", "nsgo", "tsx", "verify", "-root", rootPub, pkgPath)
+	for _, want := range []string{"verified", data.ID, "may reach host: greet"} {
+		if !strings.Contains(verifyOut, want) {
+			t.Errorf("verify output missing %q:\n%s", want, verifyOut)
+		}
+	}
+
+	// Also verify a TSX-only plugin directory (no Go files at all) passes check, test, publish, and verify.
+	if err := os.Remove(filepath.Join(dir, "main.go")); err != nil {
+		t.Fatal(err)
+	}
+	runEnv(nil, "tool", "nsgo", "check")
+	runEnv(nil, "tool", "nsgo", "test")
+	purePkg := filepath.Join(dir, "dist", "pure.nsgopkg")
+	runEnv([]string{"NSGO_RELEASE_KEY=" + relSec}, "tool", "nsgo", "tsx", "publish", "-cert", certPath, "-out", purePkg)
+	pureOut := runEnv(nil, "tool", "nsgo", "tsx", "verify", "-root", rootPub, purePkg)
+	if !strings.Contains(pureOut, "verified") || !strings.Contains(pureOut, "may reach host: greet") {
+		t.Errorf("pure TSX package verify output unexpected:\n%s", pureOut)
 	}
 }
 

@@ -30,7 +30,7 @@ function App() {
 mount(App);
 ```
 
-`nsgo init -template github.com/nsgo-dev/nsgo-tsx#tsx` writes one (`#mixed` adds Go components, functions and classes, `#notes` keeps notes on the device behind a navigation stack, and `#server-todolist` adds a gin, GORM and Postgres server), and [`examples/tasks`](../../examples/tasks) is another. With the TSX plugin, `nsgo dev` and `nsgo build` compile the TSX ahead of time, so packages ship no compiler; `go run` and `go test` compile it as the app starts. No Node is needed either way.
+`nsgo init -template github.com/nsgo-dev/nsgo-tsx#tsx` writes one (`#mixed` adds Go components, functions and classes, `#notes` keeps notes on the device behind a navigation stack, `#server-todolist` adds a gin, GORM and Postgres server, and `#plugin` scaffolds a dynamic TSX plugin package ready to test and sign into a `.nsgopkg`), and [`examples/tasks`](../../examples/tasks) is another. With the TSX plugin, `nsgo dev` and `nsgo build` compile the TSX ahead of time, so packages ship no compiler; `go run` and `go test` compile it as the app starts. No Node is needed either way.
 
 ## The TSX plugin
 
@@ -94,7 +94,16 @@ Registering Go components and classes finds their exported fields and methods by
 
 ## Signed packages
 
-An app can run TSX it downloads, such as its own screens delivered anew or plugins, once it verifies the package. Declare what the package's code may reach in the TSX plugin's `capabilities` setting, in the package's `nsgo.yaml`; it is refused everything else:
+An app can run TSX it downloads, such as its own screens delivered anew or plugins, once it verifies the package. To start a standalone plugin package without writing host Go code, scaffold it from `#plugin`:
+
+```sh
+nsgo init -template github.com/nsgo-dev/nsgo-tsx#plugin myplugin
+cd myplugin
+go tool nsgo check
+go tool nsgo test
+```
+
+The template configures `limits: default` and `capabilities` in `nsgo.yaml` so `go tool nsgo dev` previews the plugin under the same sandbox and capabilities a host grants, while `go tool nsgo tsx publish` packages `App.tsx` alone into a signed `.nsgopkg`. Declare what the package's code may reach in the TSX plugin's `capabilities` setting, in the package's `nsgo.yaml`; it is refused everything else:
 
 ```yaml
 plugins:

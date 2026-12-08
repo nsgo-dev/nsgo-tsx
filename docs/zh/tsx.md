@@ -30,7 +30,7 @@ function App() {
 mount(App);
 ```
 
-`nsgo init -template github.com/nsgo-dev/nsgo-tsx#tsx` 会写出这样一个应用（`#mixed` 带有 Go 组件、函数和类，`#notes` 用导航栈编辑保存在设备上的笔记，`#server-todolist` 带有 gin、GORM 和 Postgres 服务端），[`examples/tasks`](../../examples/tasks) 也是一个例子。启用 TSX 插件后，`nsgo dev` 和 `nsgo build` 会提前编译 TSX，所以发布的包里不带编译器；`go run` 和 `go test` 则在应用启动时编译。两种方式都不需要 Node。
+`nsgo init -template github.com/nsgo-dev/nsgo-tsx#tsx` 会写出这样一个应用（`#mixed` 带有 Go 组件、函数和类，`#notes` 用导航栈编辑保存在设备上的笔记，`#server-todolist` 带有 gin、GORM 和 Postgres 服务端，`#plugin` 创建一个可直接测试并签名打包为 `.nsgopkg` 的动态 TSX 插件包），[`examples/tasks`](../../examples/tasks) 也是一个例子。启用 TSX 插件后，`nsgo dev` 和 `nsgo build` 会提前编译 TSX，所以发布的包里不带编译器；`go run` 和 `go test` 则在应用启动时编译。两种方式都不需要 Node。
 
 ## TSX 插件
 
@@ -92,7 +92,16 @@ tsx.RegisterFunctions("app/native", map[string]any{
 
 ## 签名包
 
-应用可以运行它下载的 TSX，例如重新下发的自身页面或插件，前提是先验证包。在包的 `nsgo.yaml` 里 TSX 插件的 `capabilities` 设置中声明它的代码可以访问什么，其余一律拒绝：
+应用可以运行它下载的 TSX，例如重新下发的自身页面或插件，前提是先验证包。无需手写宿主 Go 代码，可直接从 `#plugin` 模板创建独立的动态插件包：
+
+```sh
+nsgo init -template github.com/nsgo-dev/nsgo-tsx#plugin myplugin
+cd myplugin
+go tool nsgo check
+go tool nsgo test
+```
+
+模板在 `nsgo.yaml` 中预设了 `limits: default` 和 `capabilities`，让 `go tool nsgo dev` 在与宿主一致的沙盒和权限约束下预览插件，而 `go tool nsgo tsx publish` 只将 `App.tsx` 打包并签名为 `.nsgopkg`。在包的 `nsgo.yaml` 里 TSX 插件的 `capabilities` 设置中声明它的代码可以访问什么，其余一律拒绝：
 
 ```yaml
 plugins:
