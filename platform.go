@@ -24,6 +24,12 @@ func init() {
 	}
 	moduleTable["nsgo/desktop"] = []export{
 		{"isAvailable", func(r *runtime) js.Value { return r.vm.ToValue(desktop.IsAvailable(r.cx)) }},
+		{"canSetWindowLevel", func(r *runtime) js.Value {
+			return r.accessor(func() js.Value { return r.vm.ToValue(desktop.CanSetWindowLevel(r.cx)) })
+		}},
+		{"canPlaceWindows", func(r *runtime) js.Value {
+			return r.accessor(func() js.Value { return r.vm.ToValue(desktop.CanPlaceWindows(r.cx)) })
+		}},
 		{"titleBar", func(r *runtime) js.Value {
 			return r.accessor(func() js.Value {
 				e := desktop.TitleBar(r.cx)

@@ -1219,6 +1219,78 @@ mount(App);`)
 	}
 }
 
+// TestWindowCapabilities checks that nsgo/desktop reports CanSetWindowLevel and
+// CanPlaceWindows reactively across desktop and non-desktop environments.
+func TestWindowCapabilities(t *testing.T) {
+	src := `import { mount, Text, View } from "nsgo";
+import { isAvailable, canSetWindowLevel, canPlaceWindows, Window } from "nsgo/desktop";
+function App() {
+	return <View>
+		<Text testID="avail">{String(isAvailable)}</Text>
+		<Text testID="level">{() => canSetWindowLevel() ? "floats" : "stacked"}</Text>
+		<Text testID="place">{() => canPlaceWindows() ? "placed" : "unplaced"}</Text>
+		<Text testID="act" onPress={() => {
+			Window.setLevel("floating");
+			Window.setFrame({ origin: { x: 10, y: 20 } });
+		}}>Act</Text>
+	</View>;
+}
+mount(App);`
+
+	t.Run("non-desktop", func(t *testing.T) {
+		app := run(t, src, nsgotest.Environment(core.Environment{OS: core.OSIOS, Idiom: core.IdiomPhone}))
+		if got := app.Find("id:avail").Text; got != "false" {
+			t.Errorf("isAvailable = %q, want false", got)
+		}
+		if got := app.Find("id:level").Text; got != "stacked" {
+			t.Errorf("canSetWindowLevel = %q, want stacked", got)
+		}
+		if got := app.Find("id:place").Text; got != "unplaced" {
+			t.Errorf("canPlaceWindows = %q, want unplaced", got)
+		}
+	})
+
+	t.Run("desktop", func(t *testing.T) {
+		// As on Wayland: desktop is available, but neither window level nor placement takes effect.
+		app := run(t, src, nsgotest.Environment(core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop}))
+		if got := app.Find("id:avail").Text; got != "true" {
+			t.Errorf("isAvailable = %q, want true", got)
+		}
+		if got := app.Find("id:level").Text; got != "stacked" {
+			t.Errorf("wayland canSetWindowLevel = %q, want stacked", got)
+		}
+		if got := app.Find("id:place").Text; got != "unplaced" {
+			t.Errorf("wayland canPlaceWindows = %q, want unplaced", got)
+		}
+		app.Press("id:act")
+		app.Settle()
+		want := []nsgotest.WindowRequest{
+			{Action: nsgotest.WindowSetLevel, Level: core.WindowLevelFloating},
+			{Action: nsgotest.WindowSetFrame, Frame: core.WindowFrame{X: 10, Y: 20, Move: true}},
+		}
+		if !slices.Equal(app.Window, want) {
+			t.Errorf("window requests = %+v, want %+v", app.Window, want)
+		}
+
+		// Capabilities update reactively when the environment changes.
+		app.SetEnvironment(core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop, CanSetWindowLevel: true})
+		if got := app.Find("id:level").Text; got != "floats" {
+			t.Errorf("x11-level canSetWindowLevel = %q, want floats", got)
+		}
+		if got := app.Find("id:place").Text; got != "unplaced" {
+			t.Errorf("x11-level canPlaceWindows = %q, want unplaced", got)
+		}
+
+		app.SetEnvironment(core.Environment{OS: core.OSWindows, Idiom: core.IdiomDesktop, CanSetWindowLevel: true, CanPlaceWindows: true})
+		if got := app.Find("id:level").Text; got != "floats" {
+			t.Errorf("windows canSetWindowLevel = %q, want floats", got)
+		}
+		if got := app.Find("id:place").Text; got != "placed" {
+			t.Errorf("windows canPlaceWindows = %q, want placed", got)
+		}
+	})
+}
+
 func TestVideoUndefinedVolumeUsesItsDefault(t *testing.T) {
 	app := run(t, `import { mount, signal, Text, View, Video } from "nsgo";
 function App() {

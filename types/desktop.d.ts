@@ -5,6 +5,10 @@ import type { Accessor } from "./index";
 import type { ImageSource, Point, Size } from "./types";
 
 export declare const isAvailable: boolean;
+/** Whether Window.setLevel stacks the window: true on macOS, Windows and Linux on X11; false on Wayland, embedded views, non-desktop platforms and scopes without a window. */
+export declare const canSetWindowLevel: Accessor<boolean>;
+/** Whether Window.setFrame moves the window to the position it gives: true on macOS, Windows and X11; false on Wayland, embedded views and scopes without a window. */
+export declare const canPlaceWindows: Accessor<boolean>;
 /** The system's title bar area, in which the app's own bar leaves room for the window controls. */
 export interface TitleBarArea { height: number; left: number; right: number }
 export declare const titleBar: Accessor<TitleBarArea>;
