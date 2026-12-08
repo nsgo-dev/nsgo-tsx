@@ -68,6 +68,83 @@ func TestMemoryStopsGrowth(t *testing.T) {
 	}
 }
 
+// TestMemoryBuiltinsStopWithQuotaExceeded verifies that high-allocation built-ins
+// exceeding Limits.Memory immediately stop the VM with an uncatchable
+// ERR_NSH_QUOTA_EXCEEDED rather than throwing a catchable RangeError or
+// exhausting the time budget.
+func TestMemoryBuiltinsStopWithQuotaExceeded(t *testing.T) {
+	for _, src := range []string{
+		// Dynamic expansion / growth built-ins
+		`new Array(1e4).fill(new Array(1e4).fill(0)).flat()`,
+		`let a = [1, 2]; for (let i = 0; i < 20; i++) a = [a, a]; a.flat(Infinity)`,
+		`new Array(1000).fill(0).flatMap(() => new Array(1000).fill(0))`,
+		`let a = new Array(1024).fill(0); for (;;) a = a.concat(a)`,
+		`const a = new Array(50_000).fill(0); a.concat(a)`,
+		`[].concat({ [Symbol.isConcatSpreadable]: true, length: 2 ** 30 })`,
+		`Array.prototype.join.call({ length: 2 ** 32 })`,
+		`new Array(1000).fill("x".repeat(100_000)).join("")`,
+		`new Array(1000).fill({ toString: () => "x".repeat(100_000) }).join()`,
+		`new Float64Array(100_000).join()`,
+		`Array.prototype.toLocaleString.call({ length: 2 ** 32 })`,
+		`new Array(1000).fill("x".repeat(100_000)).toLocaleString()`,
+		`new Uint8Array(500_000).toLocaleString()`,
+		`Array.prototype.slice.call({ length: 2 ** 30 })`,
+		`const a = new Array(45_000).fill(0); a.slice()`,
+		`Array.prototype.splice.call({ length: 2 ** 30 }, 0)`,
+		`Array.prototype.toSpliced.call({ length: 2 ** 30 }, 0, 0)`,
+		`Array.from({ length: 2 ** 30 })`,
+		`Array.from("x".repeat(500_000))`,
+		`Array.from({ *[Symbol.iterator]() { for (;;) yield 1; } })`,
+		`[].fill.call({ length: 2 ** 32 }, 0)`,
+		`Array.prototype.toReversed.call({ length: 2 ** 30 })`,
+		`Array.prototype.toSorted.call({ length: 2 ** 30 })`,
+		`Array.prototype.with.call({ length: 2 ** 30 }, 0, 1)`,
+		// Known-size allocating built-ins
+		`new ArrayBuffer(512 * 1024 * 1024)`,
+		`new ArrayBuffer(2 ** 32)`,
+		`new ArrayBuffer(2 ** 52)`,
+		`new ArrayBuffer({ valueOf: () => 2 ** 32 })`,
+		`new (class extends ArrayBuffer {})(2 ** 32)`,
+		`Reflect.construct(ArrayBuffer, [2 ** 32], function () {})`,
+		`new ArrayBuffer(8).transfer(2 ** 32)`,
+		`new ArrayBuffer(8).transferToFixedLength(2 ** 32)`,
+		`const b = new ArrayBuffer(700_000); b.slice()`,
+		`new Uint8Array(2 ** 32)`,
+		`new Float16Array(1 << 22)`,
+		`new Float64Array(2 ** 28)`,
+		`new BigUint64Array(2 ** 28)`,
+		`new Uint8Array({ length: 2 ** 32 })`,
+		`new Int32Array(new Uint8Array(500_000))`,
+		`new (class extends Uint16Array {})(2 ** 30)`,
+		`Reflect.construct(Uint8Array, [2 ** 32], Object)`,
+		`Uint8Array.from({ length: 2 ** 32 })`,
+		`const a = new Uint8Array(1 << 19); Object.defineProperty(a, "length", { value: 0 }); new Float64Array(a)`,
+		`const a = new Uint8Array(700_000); a.toReversed()`,
+		`const a = new Uint8Array(700_000); a.slice()`,
+		`new (class extends Uint8Array { static get [Symbol.species]() { return Float64Array; } })(500_000).map((x) => x)`,
+		`new Array(2 ** 30)`,
+		`Array(2 ** 30)`,
+		`"x".repeat(2 ** 32)`,
+		`"ab".repeat({ valueOf: () => 2 ** 30 })`,
+		`"é".repeat(600_000)`,
+		`"x".padStart(2 ** 32)`,
+		`"x".padEnd(2 ** 32, "yz")`,
+		`"x".repeat(100_000).split("")`,
+		`String.raw({ raw: { length: 2 ** 32 } })`,
+		`String.raw({ raw: new Array(1000).fill("x".repeat(100_000)) })`,
+	} {
+		r := limited(1 << 20)
+		err, n := bounded(r, src)
+		var interrupted *js.InterruptedError
+		if !errors.As(err, &interrupted) || core.ErrorCode(r.stoppedErr()) != core.CodeQuotaExceeded || errors.Is(err, ErrBudget) {
+			t.Errorf("%s: ran to %v, stopped with %v, caught=%v (want uncatchable ERR_NSH_QUOTA_EXCEEDED)", src, err, r.stoppedErr(), r.vm.Get("caught").ToBoolean())
+		}
+		if n > 8<<20 {
+			t.Errorf("%s: allocated %d MiB", src, n>>20)
+		}
+	}
+}
+
 // TestMemoryStopsWhatWouldNotFit holds each built-in that allocates by a size to the budget before it allocates: none of these, which would take from a megabyte to exabytes at once, allocates, and each stops the runtime with the quota error, which the script cannot catch.
 func TestMemoryStopsWhatWouldNotFit(t *testing.T) {
 	for _, src := range []string{

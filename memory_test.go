@@ -3,7 +3,6 @@ package tsx_test
 import (
 	"errors"
 	"runtime"
-	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -44,14 +43,11 @@ mount(() => <Text testID="go" onPress={() => { ` + body + ` }}>ok</Text>);`)}}, 
 	return app, &failed
 }
 
-// stoppedAtMemory fails t unless err is the memory quota's, or the RangeError a built-in that knows what it would allocate throws for what does not fit the budget.
+// stoppedAtMemory fails t unless err is the memory quota error (ERR_NSH_QUOTA_EXCEEDED).
 func stoppedAtMemory(t *testing.T, err error) {
 	t.Helper()
 	var quota *core.Error
 	if errors.As(err, &quota) && quota.Code == core.CodeQuotaExceeded && quota.Resource == "memory" {
-		return
-	}
-	if err != nil && strings.Contains(err.Error(), "RangeError") {
 		return
 	}
 	t.Fatalf("ended with %v, want the memory quota", err)
@@ -111,6 +107,7 @@ func TestSandboxMemoryIgnoresTheHostsAllocations(t *testing.T) {
 func TestSandboxMemoryDefaultLimitsStopBulkGrowth(t *testing.T) {
 	for name, body := range map[string]string{
 		"flat":    `new Array(1e4).fill(new Array(1e4).fill(0)).flat().length;`,
+		"flatMap": `new Array(1e4).fill(0).flatMap(() => new Array(1e4).fill(0)).length;`,
 		"concat":  `let a = new Array(1024).fill(0); for (;;) a = a.concat(a);`,
 		"spread":  `let a = new Array(1024).fill(0); for (;;) a = [...a, ...a];`,
 		"replace": `let s = "xx"; for (;;) s = s.replace(/x/g, s);`,
@@ -118,10 +115,6 @@ func TestSandboxMemoryDefaultLimitsStopBulkGrowth(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			app, failed := memoryAppWithLimits(t, body, tsx.DefaultLimits)
 			app.Press("id:go")
-			if name == "flat" && errors.Is(*failed, tsx.ErrBudget) {
-				// moejs charges what a built-in allocates once it returns, so the time budget may stop flat first.
-				return
-			}
 			stoppedAtMemory(t, *failed)
 		})
 	}

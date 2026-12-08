@@ -108,6 +108,11 @@ type Runtime struct {
 	// onMemoryLimit gives the error a call stopped at the memory limit
 	// fails with (SetMemoryLimit).
 	onMemoryLimit func() error
+	// memUserLimit is the user-specified limit passed to SetMemoryLimit,
+	// and memBaseLive is the realm's baseline retained size at that point.
+	memUserLimit int64
+	memBaseLive  int64
+	memBuiltins  memBuiltins
 	// held are the objects Go holds, weakly, which the memory limit's
 	// measurements count as kept while Go keeps them: what Go holds of
 	// the realm, a handler or a promise it settles later, no JS object
@@ -416,12 +421,18 @@ func SetMemoryLimit(r *Runtime, limit int64, onLimit func() error) {
 	}
 	r.onMemoryLimit = onLimit
 	if limit <= 0 {
+		r.memUserLimit = 0
+		r.memBaseLive = 0
 		r.realm.SetMemoryLimit(0)
 		return
 	}
+	r.installMemoryBuiltins()
 	// What the realm keeps already, its globals and the host's APIs,
 	// comes on top of what its code may keep.
-	r.realm.SetMemoryLimit(limit + r.realm.MeasureLive(r.liveRoots))
+	base := r.realm.MeasureLive(r.liveRoots)
+	r.memUserLimit = limit
+	r.memBaseLive = base
+	r.realm.SetMemoryLimit(limit + base)
 }
 
 // hold counts o as kept while Go keeps it, once a memory limit is set.
