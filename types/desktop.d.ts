@@ -1,7 +1,7 @@
 // The nsgo/desktop module: what macOS, Windows, Linux and browsers in the
 // desktop idiom have. Elsewhere its calls do nothing.
 
-import type { Accessor } from "./index";
+import type { Accessor, Permission, PermissionStatus } from "./index";
 import type { ImageSource, Point, Size } from "./types";
 
 export declare const isAvailable: boolean;
@@ -52,3 +52,17 @@ export interface WindowModule {
   close(): void;
 }
 export declare const Window: WindowModule;
+/** Options for `guide`: which app the guide holds out for the user to drag into System Settings. Sandboxed code must leave `app` empty. */
+export interface GuideOptions {
+  app?: string;
+  name?: string;
+}
+/** An active permission guide started by `guide`. */
+export interface PermissionGuide {
+  /** Resolves with the permission's status once granted, closed, or stopped. */
+  readonly result: Promise<PermissionStatus>;
+  /** Ends the guide early. */
+  stop(): void;
+}
+/** Opens the system settings page for `permission` and guides the user to grant it on desktops; elsewhere `result` resolves with the current status at once. */
+export declare function guide(permission: Permission, options?: GuideOptions | null): PermissionGuide;

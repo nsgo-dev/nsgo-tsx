@@ -191,3 +191,72 @@ func TestFSReadCapability(t *testing.T) {
 		}
 	}
 }
+
+func TestPermissionsCapability(t *testing.T) {
+	// Strict parsing accepts known keys and per-target automation keys.
+	c, ignored, err := ParseCapabilities([]byte(`{"permissions": ["camera", "microphone", "automation:com.apple.finder"]}`), true)
+	if err != nil || len(ignored) != 0 {
+		t.Fatalf("strict permissions: %+v ignored %v err %v", c, ignored, err)
+	}
+	for _, tc := range []struct {
+		key  string
+		want bool
+	}{
+		{"camera", true},
+		{"microphone", true},
+		{"automation:com.apple.finder", true},
+		{"automation", false},
+		{"automation:com.apple.safari", false},
+		{"photos", false},
+		{"bogus", false},
+		{"", false},
+	} {
+		if got := c.Allows("permissions", tc.key, ""); got != tc.want {
+			t.Errorf("Allows(permissions, %q) = %v, want %v", tc.key, got, tc.want)
+		}
+	}
+
+	// Strict parsing rejects malformed values and unknown keys.
+	for _, bad := range []string{
+		`{"permissions": true}`,
+		`{"permissions": ["bogus"]}`,
+		`{"permissions": [""]}`,
+		`{"permissions": ["*"]}`,
+		`{"permissions": ["automation:"]}`,
+		`{"permissions": ["automation:bad id"]}`,
+	} {
+		if _, _, err := ParseCapabilities([]byte(bad), true); !errors.Is(err, ErrFormat) {
+			t.Errorf("strict %s: got err %v, want ErrFormat", bad, err)
+		}
+	}
+
+	// Lenient parsing drops permissions when an unknown key appears, never widening access.
+	lenient, ignored, err := ParseCapabilities([]byte(`{"permissions": ["camera", "future-permission"], "clipboard": true}`), false)
+	if err != nil || lenient.Permissions != nil || !lenient.Clipboard || !slices.Equal(ignored, []string{"capability permissions"}) {
+		t.Fatalf("lenient permissions = %+v, ignored %v, err %v", lenient, ignored, err)
+	}
+	if lenient.Allows("permissions", "camera", "") {
+		t.Fatal("dropped permissions capability still allowed camera")
+	}
+
+	// Permissions round-trip through signed packages.
+	k := newKeys(t)
+	data, err := Build(Contents{
+		App:          App{ID: "com.example.perms", Build: 1},
+		Source:       "mount(1)",
+		Capabilities: Capabilities{Permissions: []string{"camera", "automation:com.apple.finder"}},
+	}, k.release, k.cert)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := k.trust().Verify(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.Capabilities.Allows("permissions", "camera", "") ||
+		!p.Capabilities.Allows("permissions", "automation:com.apple.finder", "") ||
+		p.Capabilities.Allows("permissions", "microphone", "") ||
+		len(p.Ignored) != 0 {
+		t.Fatalf("verified permissions = %+v, ignored %v", p.Capabilities.Permissions, p.Ignored)
+	}
+}

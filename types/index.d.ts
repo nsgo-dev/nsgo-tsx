@@ -271,6 +271,42 @@ export interface NotificationsModule {
   on(event: "press", listener: (press: { id: string }) => void): () => void;
 }
 export declare const Notifications: NotificationsModule;
+/** A system permission key, or `"automation:<bundleID>"` for macOS Automation targeting a specific app. */
+export type Permission =
+  | "accessibility"
+  | "screen-recording"
+  | "input-monitoring"
+  | "full-disk-access"
+  | "app-management"
+  | "developer-tools"
+  | "automation"
+  | `automation:${string}`
+  | "microphone"
+  | "camera"
+  | "contacts"
+  | "calendars"
+  | "reminders"
+  | "photos"
+  | "bluetooth"
+  | "media-library"
+  | "local-network"
+  | "location"
+  | "background-location"
+  | "motion"
+  | "activity-recognition"
+  | "notifications";
+/** Whether the app has a system permission. */
+export type PermissionStatus = "prompt" | "granted" | "limited" | "denied" | "unknown" | "not-gated" | "unavailable";
+/** System permissions, held to the `permissions` capability in sandboxed packages (and to the sensor or notification capability for sensor/notification status and request). */
+export interface PermissionsModule {
+  /** Checks whether the app has `permission` without prompting the user. */
+  status(permission: Permission): Promise<PermissionStatus>;
+  /** Prompts the user for `permission` where the platform has a prompt and has not asked yet, resolving with the resulting status. */
+  request(permission: Permission): Promise<PermissionStatus>;
+  /** Opens the system settings page for `permission`, resolving with whether a page opened. */
+  openSettings(permission: Permission): Promise<boolean>;
+}
+export declare const Permissions: PermissionsModule;
 export interface AuthSessionOptions {
   /** The app's own callback scheme, `"com.example.app"`, or `"https"` with `host`; without one desktops serve a loopback redirect and the web one on the page's origin. */
   scheme?: string;

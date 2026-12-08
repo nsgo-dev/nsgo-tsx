@@ -42,6 +42,7 @@ func init() {
 		}},
 		{"Menu", (*runtime).menuModule},
 		{"Window", (*runtime).windowModule},
+		fn("guide", (*runtime).guidePermission),
 	}
 }
 

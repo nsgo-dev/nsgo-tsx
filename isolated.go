@@ -559,6 +559,8 @@ func (b *isolatedBridge) dispatchIncoming(msg map[string]any) {
 		b.handleRPC(msg, dl, ownerID)
 	case "authStart":
 		b.handleAuthStart(msg, dl, ownerID)
+	case "guideStart":
+		b.handleHandleStart(msg, dl, ownerID, "nsgo/desktop", "guide")
 	case "callResult":
 		b.handleCallResult(msg)
 	case "reportError":
@@ -1076,6 +1078,10 @@ func (b *isolatedBridge) handleRPC(msg map[string]any, dl *deadline, ownerID int
 }
 
 func (b *isolatedBridge) handleAuthStart(msg map[string]any, dl *deadline, ownerID int) {
+	b.handleHandleStart(msg, dl, ownerID, "nsgo", "AuthSession.start")
+}
+
+func (b *isolatedBridge) handleHandleStart(msg map[string]any, dl *deadline, ownerID int, mod, path string) {
 	r := b.r
 	handleID := mapInt(msg, "handleId")
 	rpcID := mapInt(msg, "rpcId")
@@ -1092,9 +1098,9 @@ func (b *isolatedBridge) handleAuthStart(msg map[string]any, dl *deadline, owner
 					})
 				}
 			}()
-			thisVal, fnVal, ok := b.resolveTarget("nsgo", "AuthSession.start")
+			thisVal, fnVal, ok := b.resolveTarget(mod, path)
 			if !ok {
-				b.postToGuest(map[string]any{"type": "rpcReject", "id": rpcID, "error": map[string]any{"name": "TypeError", "message": "AuthSession unavailable"}, "ownerId": ownerID})
+				b.postToGuest(map[string]any{"type": "rpcReject", "id": rpcID, "error": map[string]any{"name": "TypeError", "message": mod + "." + path + " unavailable"}, "ownerId": ownerID})
 				return
 			}
 			fn, _ := js.AssertFunction(fnVal)
@@ -1102,14 +1108,14 @@ func (b *isolatedBridge) handleAuthStart(msg map[string]any, dl *deadline, owner
 			for i, a := range rawArgs {
 				args[i] = b.toHostValue(a)
 			}
-			session, err := fn(thisVal, args...)
+			handle, err := fn(thisVal, args...)
 			if err != nil {
 				b.postToGuest(map[string]any{"type": "rpcReject", "id": rpcID, "error": encodeRecoveredError(err), "ownerId": ownerID})
 				return
 			}
-			b.handles[handleID] = session
-			if so, ok := session.(*js.Object); ok {
-				if p, ok := so.Get("result").(*js.Object); ok {
+			b.handles[handleID] = handle
+			if ho, ok := handle.(*js.Object); ok {
+				if p, ok := ho.Get("result").(*js.Object); ok {
 					b.bridgeHostPromise(p, rpcID, dl, ownerID)
 				}
 			}

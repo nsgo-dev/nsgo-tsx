@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -287,4 +288,11 @@ mount(() => <View style={{ flex: 1 }}>
 		}
 		return strings.Contains(got, "evil.invalid")
 	})
+}
+
+func TestDescribePermissions(t *testing.T) {
+	lines := describe(pkg.Capabilities{Permissions: []string{"camera", "microphone"}})
+	if !slices.Contains(lines, "ask for permissions: camera, microphone") {
+		t.Fatalf("describe = %v", lines)
+	}
 }

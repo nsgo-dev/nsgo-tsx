@@ -165,6 +165,9 @@ func describe(c pkg.Capabilities) []string {
 	if c.Clipboard {
 		out = append(out, "read and write the clipboard")
 	}
+	if len(c.Permissions) > 0 {
+		out = append(out, "ask for permissions: "+strings.Join(c.Permissions, ", "))
+	}
 	if len(out) == 0 {
 		out = append(out, "reach nothing outside itself")
 	}

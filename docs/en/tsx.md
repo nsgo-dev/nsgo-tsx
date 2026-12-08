@@ -115,6 +115,7 @@ plugins:
         read: ["/path/to/media"] # local directory roots for images, videos, audio and menu icons
       open_url: true # or { schemes: [https] }
       host: [search, "player.*"] # the app's handlers it may call
+      permissions: [camera, microphone] # system permission keys it may check, request, open settings for or guide
       # webview: { hosts: [...], input: true, media: [microphone, camera] }, clipboard, picker, speech, text_to_speech, status_bar, notifications, biometrics, sign_in_with_apple, purchases, secrets, audio, gamepad, auth_session
 ```
 
@@ -196,5 +197,6 @@ What NSGo's guides describe for Go apps, TSX apps reach as props and modules of 
 - **Sounds.** `nsgo/audio` gives `supported()` and `loadSound(uri)`, under the `audio` capability in signed packages. A sound's `play({ volume, rate, pan, loop, muted })` returns a playback with `setVolume`, `setRate`, `setPan`, `stop` and a reactive `ended`. A refused load rejects with an `Error` whose `reason` names the audio error and whose `code` is `ERR_ACCESS_DENIED`, `ERR_NSH_QUOTA_EXCEEDED` or `ERR_FEATURE_UNAVAILABLE_ON_PLATFORM`.
 - **Releasing sounds.** A sound is released only by `close()` or when its view goes; in a sandbox each load counts against `Limits.Sounds` (256 by default) until it fails or its sound closes.
 - **Sensors.** `Sensors` mirrors Go's motion and activity methods, in milliseconds.
+- **Permissions.** `Permissions` from `nsgo` exposes `status(permission)`, `request(permission)` and `openSettings(permission)`, and `guide(permission, options?)` from `nsgo/desktop` returns `{ result, stop() }` on `desktop.GuidePermission`. Sandboxed packages must declare the permission keys they ask for in `capabilities.permissions` (and sensor/notification capabilities for sensor or notification `status`/`request`); ungranted keys answer `"unavailable"` or `false`.
 - **Canvas.** `ctx.imageSmoothingEnabled = false` draws pixel art without smoothing, and `drawTintedImage(image, tint, ...args)` takes the coordinate forms of `drawImage`.
 - **Debugging.** A TSX app's state, computations and writes are named by their TSX lines in NSGo's DevTools, through the bundles' source maps, and on Apple platforms its console output goes to the unified log, as the Go logger's does.

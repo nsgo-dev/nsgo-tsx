@@ -113,6 +113,7 @@ plugins:
         read: ["/path/to/media"] # 图片、视频、音频和菜单图标可读取的本地目录根路径
       open_url: true # 或 { schemes: [https] }
       host: [search, "player.*"] # 它可以调用的应用处理函数
+      permissions: [camera, microphone] # 允许查询、请求、打开设置或引导授予的系统权限键
       # webview: { hosts: [...], input: true, media: [microphone, camera] }、clipboard、picker、speech、text_to_speech、status_bar、notifications、biometrics、sign_in_with_apple、purchases、secrets、audio、gamepad、auth_session
 ```
 
@@ -194,5 +195,6 @@ NSGo 指南里为 Go 应用描述的功能，TSX 应用以同名的小驼峰属�
 - **音效。** `nsgo/audio` 提供 `supported()` 和 `loadSound(uri)`，签名包需声明 `audio` 权限。音效的 `play({ volume, rate, pan, loop, muted })` 返回播放句柄，有 `setVolume`、`setRate`、`setPan`、`stop` 和响应式的 `ended`。加载被拒绝时以 `Error` 拒绝，`reason` 是音频错误名，`code` 为 `ERR_ACCESS_DENIED`、`ERR_NSH_QUOTA_EXCEEDED` 或 `ERR_FEATURE_UNAVAILABLE_ON_PLATFORM`。
 - **释放音效。** 音效只有调用 `close()` 或所在视图移除时才会释放；在沙盒中，每次加载都计入 `Limits.Sounds`（默认 256），直到加载失败或音效关闭。
 - **传感器。** `Sensors` 对应 Go 的运动和活动接口，时间单位为毫秒。
+- **系统权限。** `nsgo` 的 `Permissions` 导出 `status(permission)`、`request(permission)` 和 `openSettings(permission)`，`nsgo/desktop` 的 `guide(permission, options?)` 返回封装 `desktop.GuidePermission` 的 `{ result, stop() }`。沙盒包需在 `capabilities.permissions` 中声明允许访问的权限键（传感器与通知的 `status`/`request` 仍遵循对应传感器或通知能力）；未授权的权限键会返回 `"unavailable"` 或 `false`。
 - **画布。** `ctx.imageSmoothingEnabled = false` 让像素画不做平滑，`drawTintedImage(image, tint, ...args)` 的坐标形式与 `drawImage` 相同。
 - **调试。** 在 NSGo 的 DevTools 里，TSX 应用的状态、计算和写入通过打包产物的 source map 以 TSX 代码行命名，在 Apple 平台上，控制台输出和 Go 日志一样写入统一日志。

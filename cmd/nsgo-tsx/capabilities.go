@@ -130,6 +130,9 @@ func describeCapabilities(c pkg.Capabilities) []string {
 			out = append(out, b.name)
 		}
 	}
+	if len(c.Permissions) > 0 {
+		out = append(out, "permissions: "+strings.Join(c.Permissions, ", "))
+	}
 	if len(c.Host) > 0 {
 		out = append(out, "host: "+strings.Join(c.Host, ", "))
 	}

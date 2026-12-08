@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/nsgo-dev/nsgo-tsx/pkg"
 	"github.com/nsgo-dev/nsgo/core"
 )
 
@@ -37,5 +38,35 @@ func TestMenuRolesMatchTheTypes(t *testing.T) {
 		if !roles[r] {
 			t.Errorf("TSX has no name for the role %q", r.Label())
 		}
+	}
+}
+
+// TestPermissionKeysMatchCoreAndTypes holds types/index.d.ts's Permission union
+// and pkg.Capabilities's permissions validation to core.Permissions().
+func TestPermissionKeysMatchCoreAndTypes(t *testing.T) {
+	src, err := typesFS.ReadFile("types/index.d.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	decl := regexp.MustCompile(`export type Permission =([^;]+);`).FindSubmatch(src)
+	if decl == nil {
+		t.Fatal("index.d.ts declares no Permission")
+	}
+	var typed []string
+	for _, m := range regexp.MustCompile(`"([a-z-]+)"`).FindAllSubmatch(decl[1], -1) {
+		typed = append(typed, string(m[1]))
+	}
+	var coreKeys []string
+	for _, p := range core.Permissions() {
+		coreKeys = append(coreKeys, string(p))
+		c := pkg.Capabilities{Permissions: []string{string(p)}}
+		if !c.Allows(core.AccessPermissions, string(p), "") {
+			t.Errorf("pkg.Capabilities refuses core permission %q", p)
+		}
+	}
+	slices.Sort(typed)
+	slices.Sort(coreKeys)
+	if !slices.Equal(typed, coreKeys) {
+		t.Errorf("index.d.ts Permission keys %q != core.Permissions() %q", typed, coreKeys)
 	}
 }

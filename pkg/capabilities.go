@@ -46,6 +46,10 @@ type Capabilities struct {
 	BackgroundLocation bool `json:"backgroundLocation,omitempty"`
 	Motion             bool `json:"motion,omitempty"`
 	BackgroundMotion   bool `json:"backgroundMotion,omitempty"`
+	// Permissions lists the system permission keys (such as "camera",
+	// "microphone" or "automation:com.apple.finder") the package may check,
+	// request, open settings for or guide the user to grant.
+	Permissions []string `json:"permissions,omitempty"`
 	// Host names the host's handlers host.call and host.post may reach:
 	// a name, a prefix ending in "*", or "*" for all.
 	Host []string `json:"host,omitempty"`
@@ -172,6 +176,10 @@ func ParseCapabilities(data []byte, strict bool) (c Capabilities, ignored []stri
 			err = json.Unmarshal(raw, &c.Motion)
 		case "backgroundMotion":
 			err = json.Unmarshal(raw, &c.BackgroundMotion)
+		case "permissions":
+			if err = json.Unmarshal(raw, &c.Permissions); err == nil {
+				err = checkPermissions(c.Permissions)
+			}
 		case "host":
 			if string(bytes.TrimSpace(raw)) == "true" {
 				c.Host = []string{"*"}
@@ -238,6 +246,8 @@ func dropCapability(c *Capabilities, key string) {
 		c.AuthSession = false
 	case "textToSpeech":
 		c.TextToSpeech = false
+	case "permissions":
+		c.Permissions = nil
 	}
 }
 
@@ -383,6 +393,41 @@ func validHostGrant(g string) bool {
 	return g == "*" || validHostName(strings.TrimSuffix(g, "*"))
 }
 
+// knownPermissions are core.Permissions()'s keys.
+var knownPermissions = []string{
+	"accessibility", "screen-recording", "input-monitoring", "full-disk-access",
+	"app-management", "developer-tools", "automation", "microphone", "camera",
+	"contacts", "calendars", "reminders", "photos", "bluetooth", "media-library",
+	"local-network", "location", "background-location", "motion",
+	"activity-recognition", "notifications",
+}
+
+// validPermissionKey reports whether p names a core.Permission, including
+// macOS per-target Automation keys ("automation:<bundleID>").
+func validPermissionKey(p string) bool {
+	if rest, ok := strings.CutPrefix(p, "automation:"); ok {
+		if rest == "" {
+			return false
+		}
+		for i := range len(rest) {
+			if rest[i] <= ' ' || rest[i] >= 0x7f {
+				return false
+			}
+		}
+		return true
+	}
+	return slices.Contains(knownPermissions, p)
+}
+
+func checkPermissions(perms []string) error {
+	for _, p := range perms {
+		if !validPermissionKey(p) {
+			return fmt.Errorf("%q is not a permission key", p)
+		}
+	}
+	return nil
+}
+
 // The capabilities' keys, which core.Access names as its permissions.
 const (
 	capNetwork            = "network"
@@ -406,6 +451,7 @@ const (
 	capBackgroundLocation = "backgroundLocation"
 	capMotion             = "motion"
 	capBackgroundMotion   = "backgroundMotion"
+	capPermissions        = "permissions"
 	capHost               = "host"
 )
 
@@ -474,6 +520,8 @@ func (c *Capabilities) Allows(permission, resource, method string) bool {
 		return c.Motion
 	case capBackgroundMotion:
 		return c.BackgroundMotion
+	case capPermissions:
+		return validPermissionKey(resource) && slices.Contains(c.Permissions, resource)
 	case capHost:
 		if !validHostName(resource) {
 			return false

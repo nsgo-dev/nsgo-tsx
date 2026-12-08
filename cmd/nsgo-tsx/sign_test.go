@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -57,11 +58,15 @@ func TestCapabilitiesAreReadStrictly(t *testing.T) {
 		t.Fatalf("an unknown capability: %v", err)
 	}
 	s = settings{}
-	if err := (&toolplugin.Request{Name: "tsx", Settings: json.RawMessage(`{"capabilities": {"open_url": {"schemes": ["mailto"]}, "status_bar": true}}`)}).Decode(&s); err != nil {
+	if err := (&toolplugin.Request{Name: "tsx", Settings: json.RawMessage(`{"capabilities": {"open_url": {"schemes": ["mailto"]}, "status_bar": true, "permissions": ["camera", "automation:com.apple.finder"]}}`)}).Decode(&s); err != nil {
 		t.Fatal(err)
 	}
-	if c := s.Capabilities.Capabilities; c == nil || !c.StatusBar || !c.Allows("openUrl", "mailto:a@b.c", "") || c.Allows("openUrl", "https://example.com", "") {
+	if c := s.Capabilities.Capabilities; c == nil || !c.StatusBar || !c.Allows("openUrl", "mailto:a@b.c", "") || c.Allows("openUrl", "https://example.com", "") ||
+		!c.Allows("permissions", "camera", "") || !c.Allows("permissions", "automation:com.apple.finder", "") || c.Allows("permissions", "microphone", "") {
 		t.Fatalf("snake_case capabilities read as %+v", c)
+	}
+	if lines := describeCapabilities(*s.Capabilities.Capabilities); !slices.Contains(lines, "permissions: camera, automation:com.apple.finder") {
+		t.Fatalf("describeCapabilities = %v", lines)
 	}
 	// A hook refuses them, as nsgo build would.
 	if _, err := handle(&toolplugin.Request{Hook: toolplugin.Watch, Name: "tsx", Settings: json.RawMessage(`{"capabilities": {"camera": true}}`)}); err == nil {

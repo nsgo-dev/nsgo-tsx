@@ -1547,6 +1547,30 @@
         };
       };
     }
+    if (full === "nsgo/desktop.guide") {
+      return function (permission, opts) {
+        const handleId = nextHandleId++;
+        const rpcId = nextRpcId++;
+        const result = new _Promise((resolve, reject) => {
+          pendingRpcs.set(rpcId, { resolve, reject });
+        });
+        const batch = takeOps();
+        if (batch) post({ type: "ops", ops: batch, ownerId: activeOwnerId });
+        post({
+          type: "guideStart",
+          handleId,
+          rpcId,
+          args: encodeArgs([permission, opts]),
+          ownerId: activeOwnerId,
+        });
+        return {
+          result,
+          stop() {
+            emit({ op: "callHandle", id: handleId, method: "stop", args: [] });
+          },
+        };
+      };
+    }
     if (SUBSCRIBE_METHODS.has(full)) {
       return function (...args) {
         const handleId = nextHandleId++;

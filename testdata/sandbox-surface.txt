@@ -79,6 +79,10 @@ nsgo.Overlay
 nsgo.PanResponder
 nsgo.PanResponder.create
 nsgo.Path2D
+nsgo.Permissions
+nsgo.Permissions.openSettings
+nsgo.Permissions.request
+nsgo.Permissions.status
 nsgo.Picker
 nsgo.Picker.canTakePhoto
 nsgo.Picker.pickImages
