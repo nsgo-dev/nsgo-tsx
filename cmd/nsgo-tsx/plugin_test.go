@@ -190,6 +190,69 @@ func TestTSXTestsAndSteps(t *testing.T) {
 	}
 }
 
+func TestTSXTestsGenerateTestMain(t *testing.T) {
+	const (
+		mainDecl = "func TestMain(m *testing.M) { nsgotest.Main(m) }"
+		mainImp  = `"github.com/nsgo-dev/nsgo/nsgotest"`
+	)
+	check := func(t *testing.T, dir string, req toolplugin.Request, wantMain bool) {
+		t.Helper()
+		req.Hook, req.Dir = toolplugin.Test, dir
+		resp, err := tests(&req)
+		if err != nil || len(resp.Files) != 1 {
+			t.Fatalf("tests = %+v, %v", resp, err)
+		}
+		got := resp.Files[0].Content
+		if strings.Contains(got, mainDecl) != wantMain || strings.Contains(got, mainImp) != wantMain {
+			t.Errorf("want TestMain=%v, got:\n%s", wantMain, got)
+		}
+	}
+
+	t.Run("generated when absent", func(t *testing.T) {
+		dir := tsxApp(t)
+		writeFiles(t, dir, map[string]string{"app.test.tsx": ""})
+		check(t, dir, toolplugin.Request{}, true)
+		check(t, dir, toolplugin.Request{TestBinary: true}, true)
+	})
+
+	t.Run("skipped when declared in package test", func(t *testing.T) {
+		dir := tsxApp(t)
+		writeFiles(t, dir, map[string]string{
+			"app.test.tsx": "",
+			"app_test.go":  "package main\n\nimport \"testing\"\n\nfunc TestMain(m *testing.M) { m.Run() }\n",
+		})
+		check(t, dir, toolplugin.Request{}, false)
+	})
+
+	t.Run("skipped when declared in external test package", func(t *testing.T) {
+		dir := tsxApp(t)
+		writeFiles(t, dir, map[string]string{
+			"app.test.tsx": "",
+			"ext_test.go":  "package main_test\n\nimport \"testing\"\n\nfunc TestMain(m *testing.M) { m.Run() }\n",
+		})
+		check(t, dir, toolplugin.Request{}, false)
+	})
+
+	t.Run("method named TestMain does not suppress generation", func(t *testing.T) {
+		dir := tsxApp(t)
+		writeFiles(t, dir, map[string]string{
+			"app.test.tsx": "",
+			"app_test.go":  "package main\n\nimport \"testing\"\n\ntype helper struct{}\n\nfunc (helper) TestMain(m *testing.M) {}\n",
+		})
+		check(t, dir, toolplugin.Request{}, true)
+	})
+
+	t.Run("respects build tags", func(t *testing.T) {
+		dir := tsxApp(t)
+		writeFiles(t, dir, map[string]string{
+			"app.test.tsx":   "",
+			"tagged_test.go": "//go:build custom\n\npackage main\n\nimport \"testing\"\n\nfunc TestMain(m *testing.M) { m.Run() }\n",
+		})
+		check(t, dir, toolplugin.Request{}, true)
+		check(t, dir, toolplugin.Request{Tags: []string{"custom"}}, false)
+	})
+}
+
 func TestDevReloadsTSX(t *testing.T) {
 	if resp, err := watch(&toolplugin.Request{Dir: t.TempDir()}); err != nil || resp != nil {
 		t.Errorf("an app without TSX entries watches %+v, %v", resp, err)

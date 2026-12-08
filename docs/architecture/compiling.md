@@ -69,7 +69,7 @@ After each dev build, and in `nsgo check`, an app with a `tsconfig.json` gets th
 
 A directory with `nsgo.yaml` but no Go, such as the TSX app a package holds, gets every module NSGo gives, from a main package in `.nsgo/typesmain` importing them all, since the host decides which its packages may import. `nsgo check` then runs TypeScript 7's checker (`tsgo`, a pinned `github.com/microsoft/typescript-go` that `go run` builds and caches) on the app's `tsconfig.json`.
 
-`nsgo test` gets a test running the package's `*.test.tsx` files (`tsxtest.Run`), and given an entry with steps, `TestSteps` (`tsxtest.RunSteps`); a target's test binary carries the app's TSX, data and assets, since it runs where its sources are not.
+`nsgo test` gets a test running the package's `*.test.tsx` files (`tsxtest.Run`), and given an entry with steps, `TestSteps` (`tsxtest.RunSteps`), along with a `TestMain` calling `nsgotest.Main` unless the package already declares one; a target's test binary carries the app's TSX, data and assets, since it runs where its sources are not.
 
 ## Templates
 

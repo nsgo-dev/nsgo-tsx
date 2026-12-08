@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"go/ast"
+	gobuild "go/build"
 	"go/parser"
 	"go/token"
 	"maps"
@@ -65,6 +67,10 @@ func tests(req *toolplugin.Request) (*toolplugin.Response, error) {
 	if err != nil {
 		return nil, err
 	}
+	hasMain, err := hasTestMain(req.Dir, req.Env, req.Tags)
+	if err != nil {
+		return nil, err
+	}
 	fsys, imports := `os.DirFS(".")`, `"os"`
 	if req.TestBinary {
 		var b strings.Builder
@@ -81,6 +87,12 @@ func tests(req *toolplugin.Request) (*toolplugin.Response, error) {
 		test = fmt.Sprintf("func %s(t *testing.T) { tsxtest.RunSteps(t, appFiles, %q, %q) }", stepsTest, req.Entry, req.Steps)
 		resp.Tests = []string{stepsTest}
 	}
+	var thirdParty, testMain string
+	thirdParty = "\t\"github.com/nsgo-dev/nsgo-tsx/tsxtest\""
+	if !hasMain {
+		thirdParty += "\n\t\"github.com/nsgo-dev/nsgo/nsgotest\""
+		testMain = "func TestMain(m *testing.M) { nsgotest.Main(m) }\n\n"
+	}
 	resp.Files = []toolplugin.File{{Name: "test_test.go", Content: fmt.Sprintf(`// Written by nsgo-tsx: the app's TSX tests.
 
 package %s
@@ -89,14 +101,14 @@ import (
 	%s
 	"testing"
 
-	"github.com/nsgo-dev/nsgo-tsx/tsxtest"
+%s
 )
 
 // appFiles are the files the tests compile the app from.
 var appFiles = %s
 
-%s
-`, name, imports, fsys, test)}}
+%s%s
+`, name, imports, thirdParty, fsys, testMain, test)}}
 	return resp, nil
 }
 
@@ -131,6 +143,51 @@ func packageName(dir string) (string, error) {
 		return f.Name.Name, nil
 	}
 	return "", fmt.Errorf("%s has no Go package", dir)
+}
+
+// hasTestMain reports whether any Go file built in dir already declares a top-level TestMain function.
+func hasTestMain(dir string, env, tags []string) (bool, error) {
+	ctx := gobuild.Default
+	ctx.BuildTags = append(slices.Clone(ctx.BuildTags), tags...)
+	for _, kv := range env {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok {
+			continue
+		}
+		switch k {
+		case "GOOS":
+			ctx.GOOS = v
+		case "GOARCH":
+			ctx.GOARCH = v
+		case "CGO_ENABLED":
+			ctx.CgoEnabled = v == "1"
+		}
+	}
+	fset := token.NewFileSet()
+	matches, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+	for _, file := range matches {
+		base := filepath.Base(file)
+		if strings.HasPrefix(base, ".") || strings.HasPrefix(base, "_") {
+			continue
+		}
+		ok, err := ctx.MatchFile(dir, base)
+		if err != nil {
+			return false, err
+		}
+		if !ok {
+			continue
+		}
+		f, err := parser.ParseFile(fset, file, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return false, err
+		}
+		for _, decl := range f.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == "TestMain" {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 // ownsTree reports whether dir is an app or a module of its own, whose TSX tests are not its parent's.
