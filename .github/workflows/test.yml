@@ -60,3 +60,8 @@ jobs:
         run: go tool nsgo test -target web .
       - name: Test package trust in Chromium
         run: go tool nsgo test -target web ./pkg
+      - name: Test each example in Chromium
+        run: |
+          for dir in examples/*/; do
+            (cd "$dir" && go tool nsgo test -target web)
+          done

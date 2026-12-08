@@ -54,6 +54,7 @@ func TestTasks(t *testing.T) {
 
 func TestFocusTimer(t *testing.T) {
 	app := nsgotest.Start(t, Root)
+	app.WaitFor("text:25:00", 5*time.Second)
 	has(t, app, "25:00", "READY", "A 25 minute session · 0 sessions · 0 min")
 	app.Press("text:Start")
 	app.Advance(3 * time.Second)
@@ -83,6 +84,7 @@ func TestAppearanceAndColumns(t *testing.T) {
 		t.Error("the switch stays white in dark")
 	}
 	// From md: on, the timer sits beside the tasks.
+	app.WaitFor("text:Focus", 5*time.Second)
 	tasks, focus := app.Find("text:Tasks"), app.Find("text:Focus")
 	if tasks.Frame.Origin.Y != focus.Frame.Origin.Y {
 		t.Errorf("the cards' titles are at %v and %v", tasks.Frame.Origin.Y, focus.Frame.Origin.Y)

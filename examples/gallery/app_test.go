@@ -216,6 +216,13 @@ func TestAppearance(t *testing.T) {
 func TestEveryDemoOpensPhone(t *testing.T) {
 	app := startPhone(t)
 	for _, name := range names {
+		if runtime.GOOS == "js" {
+			// Keep 2pt of scroll headroom so the post-Back +1pt scroll below
+			// stays within nsgotest's bounds.
+			if sb := app.Find("id:sidebar"); sb.Offset.Y > 2 && sb.Offset.Y >= sb.Content.Height-sb.Frame.Size.Height-1 {
+				app.Scroll("id:sidebar", -2)
+			}
+		}
 		app.Press("id:nav-" + name)
 		app.WaitFor("id:demo-"+name, 5*time.Second)
 		// The header's back button, since a terminal takes the keys that
@@ -226,6 +233,15 @@ func TestEveryDemoOpensPhone(t *testing.T) {
 			app.Back()
 		}
 		app.WaitFor("id:index", 5*time.Second)
+		// Tearing down the web glass stage (used by Conversation) reparents the
+		// root element out of <canvas layoutsubtree>, which resets descendant
+		// DOM scrollTop to 0 without firing a scroll event. A +1pt scroll
+		// triggers a real DOM scroll event and resynchronizes nsgotest's model.
+		if runtime.GOOS == "js" {
+			if sb := app.Find("id:sidebar"); sb.Offset.Y < sb.Content.Height-sb.Frame.Size.Height-0.5 {
+				app.Scroll("id:sidebar", 1)
+			}
+		}
 	}
 }
 

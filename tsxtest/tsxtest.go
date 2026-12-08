@@ -108,6 +108,12 @@ type runner struct {
 	// apps are the apps the tests opened, whose failures outside a step
 	// fail the test running.
 	apps []*appTB
+	// work queues async test steps on engines where promise reactions run on
+	// a later turn (the web), so JS callbacks return promises without blocking
+	// the browser event loop and the test goroutine runs each step in order.
+	workMu sync.Mutex
+	work   []func()
+	notify chan struct{}
 }
 
 // A stepFailure is what a step that cannot be taken panics with, for
@@ -155,7 +161,8 @@ func runFile(t *testing.T, fsys fs.FS, file string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &runner{vm: js.New(), fsys: fsys, dir: path.Dir(file), t: t}
+	r := &runner{vm: js.New(), fsys: fsys, dir: path.Dir(file), t: t, notify: make(chan struct{}, 1)}
+	defer r.vm.Close()
 	r.vm.SetFieldNameMapper(js.UncapFieldNameMapper())
 	install, err := r.vm.RunString(testSource)
 	if err != nil {
@@ -229,6 +236,9 @@ func runFile(t *testing.T, fsys fs.FS, file string) {
 			}
 			r.t = t
 			p, _ := call("run", r.vm.ToValue(i)).Export().(*js.Promise)
+			if p != nil && js.Properties().ReactionsAfterCommit {
+				r.await(p)
+			}
 			for _, a := range r.apps {
 				for _, f := range a.failed {
 					t.Error(f)
@@ -426,13 +436,81 @@ func (r *runner) open(call js.FunctionCall) js.Value {
 		}
 	}
 	r.apps = append(r.apps, tb)
+	hasClock := opt("clock") != nil
 	p, resolve, reject := r.vm.NewPromise()
-	if err := tb.try(func() { app = nsgotest.Start(tb, tsx.WithFetcher(compiler.App(r.fsys, entry), net.fetch), opts...) }); err != nil {
-		_ = reject(r.jsError(err))
-	} else {
-		_ = resolve(r.app(app, tb, env, net, th, picks, opt("clock") != nil))
-	}
+	r.runStep(func() {
+		if err := tb.try(func() { app = nsgotest.Start(tb, tsx.WithFetcher(compiler.App(r.fsys, entry), net.fetch), opts...) }); err != nil {
+			_ = reject(r.jsError(err))
+		} else {
+			_ = resolve(r.app(app, tb, env, net, th, picks, hasClock))
+		}
+	})
 	return r.vm.ToValue(p)
+}
+
+func (r *runner) runStep(f func()) {
+	if !js.Properties().ReactionsAfterCommit {
+		f()
+		return
+	}
+	r.workMu.Lock()
+	r.work = append(r.work, f)
+	r.workMu.Unlock()
+	select {
+	case r.notify <- struct{}{}:
+	default:
+	}
+}
+
+func (r *runner) nextWork() func() {
+	r.workMu.Lock()
+	defer r.workMu.Unlock()
+	if len(r.work) == 0 {
+		return nil
+	}
+	f := r.work[0]
+	r.work = r.work[1:]
+	return f
+}
+
+func (r *runner) hasWork() bool {
+	r.workMu.Lock()
+	defer r.workMu.Unlock()
+	return len(r.work) > 0
+}
+
+// await drives queued test steps on the test goroutine while letting the
+// browser event loop run promise reactions until p settles or no more work
+// arrives.
+func (r *runner) await(p *js.Promise) {
+	if p.State() != js.PromiseStatePending {
+		return
+	}
+	for {
+		ran := false
+		for {
+			f := r.nextWork()
+			if f == nil {
+				break
+			}
+			ran = true
+			f()
+		}
+		if p.State() != js.PromiseStatePending {
+			return
+		}
+		if ran {
+			continue
+		}
+		select {
+		case <-r.notify:
+		case <-time.After(50 * time.Millisecond):
+			if p.State() != js.PromiseStatePending || r.hasWork() {
+				continue
+			}
+			return
+		}
+	}
 }
 
 // pickState records an app's photo picks and camera captures in order and holds
@@ -672,11 +750,13 @@ func (r *runner) app(a *nsgotest.App, tb *appTB, env core.Environment, net *netw
 	// app threw.
 	step := func(f func()) js.Value {
 		p, resolve, reject := r.vm.NewPromise()
-		if err := tb.try(f); err != nil {
-			_ = reject(r.jsError(err))
-		} else {
-			_ = resolve(js.Undefined())
-		}
+		r.runStep(func() {
+			if err := tb.try(f); err != nil {
+				_ = reject(r.jsError(err))
+			} else {
+				_ = resolve(js.Undefined())
+			}
+		})
 		return r.vm.ToValue(p)
 	}
 	act := func(name string, f func(call js.FunctionCall)) {
