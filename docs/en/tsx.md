@@ -166,6 +166,37 @@ Set `Sandbox.OnViewRuntime` to receive each view's `*tsx.ViewRuntime` on the eng
 
 On the web, `tsx.View`, `tsx.Load` and any `tsx.Sandboxed` with capabilities, a `Grant` or `DisableStorage` run the package in an opaque-origin `<iframe sandbox="allow-scripts">` with a strict `Content-Security-Policy` (`connect-src 'none'`) and communicate with Go over a private `MessagePort` bridge. Package code cannot reach the page's `XMLHttpRequest`, `WebSocket`, clipboard, `localStorage`, cookies, trust store or window, so its capabilities hold as on moejs (though the browser engine still cannot interrupt a running synchronous JS slice). On JS hosts without DOM iframes, they refuse with `tsx.ErrUnisolated`. Set `Sandbox.WebUnisolated` only if you want to opt into running a trusted package in the page's own origin; it does not restore disabled NSGo `Storage` or protect the page's own storage.
 
+## OTA updates
+
+Releases that change only an app's TSX can ship as signed `.nsgopkg` packages referenced by a signed OTA manifest (`pkg.Manifest`), across iOS, Android, desktop and web. Sign a manifest from a published package with `nsgo tsx manifest` (using `NSGO_ROOT_KEY`, or `NSGO_RELEASE_KEY` together with `-cert`) and verify it with `nsgo tsx verify-manifest`:
+
+```sh
+NSGO_RELEASE_KEY=<release secret> nsgo tsx publish -cert release.cert .
+NSGO_RELEASE_KEY=<release secret> nsgo tsx manifest -cert release.cert \
+  -url https://updates.example.com/App-1.0.2.nsgopkg \
+  -channel stable -out ota-manifest.json dist/App-1.0.2.nsgopkg
+nsgo tsx verify-manifest -root <root public> ota-manifest.json
+```
+
+Wrap `compiler.App` with `ota.AppWithConfig` (or `ota.App` with an `ota.Open` client) to enable OTA updates:
+
+```go
+func main() {
+	nsgo.Run(ota.AppWithConfig(compiler.App(src, "App.tsx"), ota.Config{
+		AppID:        "com.example.app",
+		BuiltinBuild: 1,
+		Roots:        []ed25519.PublicKey{rootKey},
+		ManifestURL:  "https://updates.example.com/ota-manifest.json",
+		Channel:      "stable",
+	}, ota.AppOptions{
+		CheckOnStart: true,
+		Sandbox:      tsx.Sandbox{Grant: &hostCaps},
+	}))
+}
+```
+
+Downloaded packages are verified against `pkg.Trust` (signature, certificate, revocations, minimum runtime, monotonic build) and staged atomically without hot-replacing the running process. On the next start the new package runs in trial mode; once its first frame mounts (or the host calls `Client.ConfirmHealthy` when `ManualHealthConfirm` is set) it becomes `current` and `Trust.Accept` raises the minimum accepted build. If a trial throws on load or crashes before confirmation, the client rolls back to the previous `current` package or the built-in bundle and marks the bad package's SHA-256 so it is skipped on future checks. `Sandbox.Grant` caps the package's capabilities (defaulting to empty capabilities when unset), so an OTA package never gains wider authority than the host app grants.
+
 ## Editors and tests
 
 A `tsconfig.json` extending `.nsgo/tsconfig.json` gives editors the TSX's types, which the TSX plugin writes in `nsgo dev` and `nsgo check`. `*.test.tsx` files beside the app, written with `nsgo/test`, run with its Go tests ([Testing](#tests)).

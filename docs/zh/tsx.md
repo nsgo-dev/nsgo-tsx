@@ -164,6 +164,37 @@ trust.Accept(p) // 运行之后，更旧的构建会被拒绝
 
 在 Web 上，`tsx.View`、`tsx.Load` 以及设置了权限、`Grant` 或 `DisableStorage` 的 `tsx.Sandboxed` 会在带严格 `Content-Security-Policy`（`connect-src 'none'`）的不透明源 `<iframe sandbox="allow-scripts">` 中运行包代码，并通过私有 `MessagePort` 异步桥接访问 Go 运行时的能力接口。包代码无法访问页面的 `XMLHttpRequest`、`WebSocket`、剪贴板、`localStorage`、Cookie、信任库或宿主窗口，其权限约束与 moejs 上一致（但浏览器引擎仍无法打断正在同步执行的 JS 片段）。在没有 DOM iframe 的 JS 宿主上，仍会以 `tsx.ErrUnisolated` 拒绝。仅在你希望让受信任的包直接运行在页面同源上下文中时才设置 `Sandbox.WebUnisolated`；该选项不会恢复被禁用的 NSGo `Storage`，也不会保护页面自身的存储。
 
+## OTA 增量更新
+
+只变更应用 TSX 的发布版本可以作为已签名的 `.nsgopkg` 包，通过签名 OTA 清单（`pkg.Manifest`）下发到 iOS、Android、桌面端和 Web 上已安装的应用。使用 `nsgo tsx manifest`（通过 `NSGO_ROOT_KEY` 直接签名，或通过 `NSGO_RELEASE_KEY` 与 `-cert` 签名）为已发布的包生成清单，并用 `nsgo tsx verify-manifest` 校验：
+
+```sh
+NSGO_RELEASE_KEY=<发布私钥> nsgo tsx publish -cert release.cert .
+NSGO_RELEASE_KEY=<发布私钥> nsgo tsx manifest -cert release.cert \
+  -url https://updates.example.com/App-1.0.2.nsgopkg \
+  -channel stable -out ota-manifest.json dist/App-1.0.2.nsgopkg
+nsgo tsx verify-manifest -root <根公钥> ota-manifest.json
+```
+
+用 `ota.AppWithConfig`（或先 `ota.Open` 再传给 `ota.App`）包装 `compiler.App` 即可接入 OTA 更新：
+
+```go
+func main() {
+	nsgo.Run(ota.AppWithConfig(compiler.App(src, "App.tsx"), ota.Config{
+		AppID:        "com.example.app",
+		BuiltinBuild: 1,
+		Roots:        []ed25519.PublicKey{rootKey},
+		ManifestURL:  "https://updates.example.com/ota-manifest.json",
+		Channel:      "stable",
+	}, ota.AppOptions{
+		CheckOnStart: true,
+		Sandbox:      tsx.Sandbox{Grant: &hostCaps},
+	}))
+}
+```
+
+下载后的包会经过 `pkg.Trust` 校验（签名、证书、吊销列表、最低运行时版本与单调递增 build）并原子写入应用数据目录，不会热替换当前进程。下次启动时新包先进入 trial 试用模式；首帧挂载健康后（或设置 `ManualHealthConfirm` 后由宿主调用 `Client.ConfirmHealthy`）晋升为 `current` 并调用 `Trust.Accept` 提高最低接受 build 水位。若 trial 在确认健康前加载抛错或进程崩溃，客户端会自动回退到上一个 `current` 包或内置 bundle，并记录该坏包的 SHA-256 避免重复拉起。`Sandbox.Grant` 限制 OTA 包的最高权限（未设置时默认为空权限），确保 OTA 包的能力绝不超过宿主应用所授予的范围。
+
 ## 编辑器与测试
 
 继承 `.nsgo/tsconfig.json` 的 `tsconfig.json` 为编辑器提供 TSX 的类型，这些类型由 TSX 插件在 `nsgo dev` 和 `nsgo check` 中写出。应用旁边用 `nsgo/test` 编写的 `*.test.tsx` 文件会随 Go 测试一起运行（[测试](#测试)）。

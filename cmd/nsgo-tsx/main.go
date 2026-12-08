@@ -10,6 +10,10 @@
 //	                                                        compile a TSX app into a package signed with NSGO_RELEASE_KEY's key, or sign one again
 //	nsgo tsx verify  [-root P,... [-revocations F,...]] package
 //	                                                        check a package and print what it holds
+//	nsgo tsx manifest -url U [-cert C] [-channel Ch] [-notes N] [-days N] [-revocations-url U] [-out F] package
+//	                                                        sign an OTA manifest for package with NSGO_ROOT_KEY, or NSGO_RELEASE_KEY when -cert is given
+//	nsgo tsx verify-manifest -root P,... [-revocations F,...] manifest
+//	                                                        check a signed OTA manifest and print what it holds
 //	nsgo tsx revoke  -sequence N [-days N] [-keys IDs] [-packages H,...] -out F
 //	                                                        have NSGO_ROOT_KEY's root sign a revocation list
 package main

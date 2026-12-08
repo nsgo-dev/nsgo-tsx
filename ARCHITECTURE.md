@@ -22,7 +22,8 @@ func main() { nsgo.Run(compiler.App(src, "App.tsx")) }
 | `bundler` | `nsh-bundler` | TSX to one script with esbuild and a port of NSH's JSX compiler; hot and split bundles ([compiling](docs/architecture/compiling.md)) |
 | `compiler` | | `compiler.App`: runs an app's bundle compiled ahead, loading a split one's chunks on the web, or compiles it as it starts |
 | `tsxtest` | `nsh-testing`'s `nsh/test` | Runs `*.test.tsx` files as Go tests on `nsgotest` |
-| `pkg` | `nsh-package` | Signed packages: keys, certificates, revocation lists and the `Trust` that verifies them for `tsx.View` ([signed packages](docs/architecture/packages.md)) |
+| `pkg` | `nsh-package` | Signed packages and OTA manifests: keys, certificates, revocation lists and the `Trust` that verifies them for `tsx.View` and `ota` ([signed packages](docs/architecture/packages.md)) |
+| `ota` | `updater.md` | Cross-platform signed TSX OTA updates: manifest/package download and verification, atomic staging, next-start trial, health confirmation, crash/error rollback, and `ota.App` host integration ([signed packages](docs/architecture/packages.md#ota-updates)) |
 | `types` | `declarations.rs` | The TypeScript declarations of NSGo's modules, which `.nsgo/types` holds for editors and the checker |
 | `cmd/nsgo-tsx` | `nsh-cli`'s TSX steps | The `nsgo` tool's TSX plugin and the extension `nsgo tsx`, which signs packages ([tool plugin](docs/architecture/compiling.md#the-tool-plugin)) |
 | `template/tsx`, `template/mixed`, `template/notes`, `template/server-todolist`, `template/plugin` | `ts`, `mixed`, —, —, — | The apps and dynamic plugin packages `nsgo init -template github.com/nsgo-dev/nsgo-tsx#<name>` writes ([templates](docs/architecture/compiling.md#templates)) |

@@ -37,6 +37,8 @@ const usage = `usage:
   nsgo tsx certify -key P -apps A [-days N] [-out F]
   nsgo tsx publish -cert C [-entry E] [-min-runtime V] [-extra F] [-out F] [dir | package]
   nsgo tsx verify  [-root P,... [-revocations F,...]] package
+  nsgo tsx manifest -url U [-cert C] [-channel Ch] [-notes N] [-days N] [-revocations-url U] [-out F] package
+  nsgo tsx verify-manifest -root P,... [-revocations F,...] manifest
   nsgo tsx revoke  -sequence N [-days N] [-keys IDs] [-packages H,...] -out F
 
 nsgo runs this plugin for build, dev, check and test once go.mod declares it
@@ -78,6 +80,21 @@ func command(args []string) int {
 		fs.StringVar(&o.roots, "root", "", "the comma-separated public `keys` of the roots to trust (default: check the package against itself)")
 		fs.StringVar(&o.revocations, "revocations", "", "the comma-separated revocation list `files`, a root's newest each, to check it against")
 		run = func() error { return positional(fs, 1, 1, func() error { return verifyPackage(o, fs.Arg(0)) }) }
+	case "manifest":
+		var o manifestOptions
+		fs.StringVar(&o.url, "url", "", "the HTTP(S) download `URL` of the package")
+		fs.StringVar(&o.cert, "cert", "", "the release key's certificate `file` to sign with NSGO_RELEASE_KEY (default: sign directly with NSGO_ROOT_KEY)")
+		fs.StringVar(&o.channel, "channel", "", "the optional release `channel` name")
+		fs.StringVar(&o.notes, "notes", "", "optional release `notes`")
+		fs.IntVar(&o.days, "days", 0, "how many `days` from now the manifest lasts (default: it never expires)")
+		fs.StringVar(&o.revocationsURL, "revocations-url", "", "optional HTTP(S) `URL` of a signed revocation list")
+		fs.StringVar(&o.out, "out", "", "the manifest's `file` (default: ota-manifest.json)")
+		run = func() error { return positional(fs, 1, 1, func() error { return writeManifest(o, fs.Arg(0)) }) }
+	case "verify-manifest":
+		var o verifyOptions
+		fs.StringVar(&o.roots, "root", "", "the comma-separated public `keys` of the roots to trust")
+		fs.StringVar(&o.revocations, "revocations", "", "the comma-separated revocation list `files`, a root's newest each, to check it against")
+		run = func() error { return positional(fs, 1, 1, func() error { return verifyManifest(o, fs.Arg(0)) }) }
 	case "revoke":
 		var o revokeOptions
 		fs.Uint64Var(&o.sequence, "sequence", 0, "the list's `number`, above the root's last one's; the root's secret key is NSGO_ROOT_KEY's")
@@ -341,6 +358,133 @@ func verifyPackage(o verifyOptions, path string) error {
 	}
 	for _, i := range info.Ignored {
 		warn("this runtime leaves out %s", i)
+	}
+	return nil
+}
+
+type manifestOptions struct {
+	url, cert, channel, notes, revocationsURL, out string
+	days                                           int
+}
+
+// writeManifest inspects the package at path and signs an OTA manifest for it,
+// using NSGO_RELEASE_KEY with -cert or NSGO_ROOT_KEY directly when -cert is empty.
+func writeManifest(o manifestOptions, path string) error {
+	if o.url == "" {
+		return errors.New("-url is required")
+	}
+	if o.days < 0 {
+		return errors.New("-days is 0, for a manifest that never expires, or more")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	info, err := pkg.Inspect(data)
+	if err != nil {
+		return fmt.Errorf("%s: %w", rel(path), err)
+	}
+	now := time.Now()
+	m := pkg.Manifest{
+		AppID:          info.App.ID,
+		Version:        info.App.Version,
+		Build:          info.App.Build,
+		MinRuntime:     info.MinRuntime,
+		URL:            o.url,
+		SHA256:         info.SHA256,
+		Size:           uint64(len(data)),
+		Channel:        o.channel,
+		Notes:          o.notes,
+		PublishedAt:    now.Unix(),
+		RevocationsURL: o.revocationsURL,
+	}
+	if o.days > 0 {
+		m.ExpiresAt = now.AddDate(0, 0, o.days).Unix()
+	}
+	var signed pkg.Signed
+	if o.cert != "" {
+		key, err := envSecretKey("NSGO_RELEASE_KEY")
+		if err != nil {
+			return err
+		}
+		certData, err := os.ReadFile(o.cert)
+		if err != nil {
+			return err
+		}
+		cert, err := pkg.ParseCertificate(certData)
+		if err != nil {
+			return fmt.Errorf("%s: %w", rel(o.cert), err)
+		}
+		signed, err = pkg.SignManifestWithCert(key, cert, m)
+		if err != nil {
+			return err
+		}
+	} else {
+		root, err := envSecretKey("NSGO_ROOT_KEY")
+		if err != nil {
+			return err
+		}
+		signed, err = pkg.SignManifest(root, m)
+		if err != nil {
+			return err
+		}
+	}
+	if o.out == "" {
+		o.out = "ota-manifest.json"
+	}
+	if err := writeJSON(o.out, signed); err != nil {
+		return err
+	}
+	done("signed manifest for %s %s build %d: %s", m.AppID, m.Version, m.Build, rel(o.out))
+	detail("url %s", m.URL)
+	detail("sha256 %s (%s)", m.SHA256, formatSize(int64(m.Size)))
+	if m.ExpiresAt > 0 {
+		detail("expires %s", time.Unix(m.ExpiresAt, 0).Format(time.DateOnly))
+	}
+	return nil
+}
+
+// verifyManifest checks the signed OTA manifest at path against roots and optional revocations.
+func verifyManifest(o verifyOptions, path string) error {
+	if o.roots == "" {
+		return errors.New("-root is required")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	trust := pkg.NewTrust()
+	for _, r := range splitList(o.roots) {
+		root, err := pkg.DecodePublicKey(r)
+		if err != nil {
+			return fmt.Errorf("-root: %w", err)
+		}
+		trust.AddRoot(root)
+	}
+	for _, revPath := range splitList(o.revocations) {
+		list, err := readRevocations(revPath)
+		if err != nil {
+			return err
+		}
+		if err := trust.UpdateRevocations(list); err != nil {
+			return fmt.Errorf("%s: %w", rel(revPath), err)
+		}
+	}
+	m, err := trust.VerifyManifest(data)
+	if err != nil {
+		return err
+	}
+	s, _ := pkg.ParseSigned(data)
+	done("verified manifest, signed by key %s", s.Signer)
+	detail("app %s %s build %d", m.AppID, m.Version, m.Build)
+	detail("published %s, for runtime %s or newer", time.Unix(m.PublishedAt, 0).Format(time.DateTime), m.MinRuntime)
+	detail("url %s", m.URL)
+	detail("sha256 %s", m.SHA256)
+	if m.Channel != "" {
+		detail("channel %s", m.Channel)
+	}
+	if m.ExpiresAt > 0 {
+		detail("expires %s", time.Unix(m.ExpiresAt, 0).Format(time.DateOnly))
 	}
 	return nil
 }

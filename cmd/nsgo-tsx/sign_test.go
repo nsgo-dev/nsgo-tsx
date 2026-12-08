@@ -292,3 +292,87 @@ func verifyOutput(t *testing.T, root, path string) string {
 	}
 	return errOut
 }
+
+func TestManifestAndVerifyManifest(t *testing.T) {
+	dir := t.TempDir()
+	at := func(name string) string { return filepath.Join(dir, name) }
+	secret, public := keys(t, "root", "release", "other-root")
+
+	t.Setenv("NSGO_ROOT_KEY", secret["root"])
+	if code, _, errOut := run(t, "certify", "-key", public["release"], "-apps", "com.example.*", "-days", "30", "-out", at("release.cert")); code != 0 {
+		t.Fatalf("certify: %s", errOut)
+	}
+
+	app := at("app")
+	writeFiles(t, app, map[string]string{
+		"nsgo.yaml": `name: Demo
+id: com.example.demo
+version: 1.0.1
+build_number: 12
+plugins:
+  github.com/nsgo-dev/nsgo-tsx/cmd/nsgo-tsx:
+`,
+		"App.tsx": `import { mount, Text } from "nsgo";
+mount(() => <Text>hello ota</Text>);
+`,
+	})
+
+	t.Setenv("NSGO_RELEASE_KEY", secret["release"])
+	pkgPath := at("demo-1.0.1.nsgopkg")
+	if code, _, errOut := run(t, "publish", "-cert", at("release.cert"), "-out", pkgPath, app); code != 0 {
+		t.Fatalf("publish: %s", errOut)
+	}
+
+	// Root-signed manifest.
+	rootManifest := at("root-manifest.json")
+	if code, _, errOut := run(t, "manifest",
+		"-url", "https://updates.example.com/demo-1.0.1.nsgopkg",
+		"-channel", "stable",
+		"-notes", "OTA patch",
+		"-days", "7",
+		"-out", rootManifest,
+		pkgPath,
+	); code != 0 {
+		t.Fatalf("manifest (root): %s", errOut)
+	}
+	code, _, errOut := run(t, "verify-manifest", "-root", public["root"], rootManifest)
+	if code != 0 || !strings.Contains(errOut, "verified manifest") || !strings.Contains(errOut, "com.example.demo 1.0.1 build 12") {
+		t.Fatalf("verify-manifest (root): %d, %s", code, errOut)
+	}
+
+	// Untrusted root is refused.
+	if code, _, errOut := run(t, "verify-manifest", "-root", public["other-root"], rootManifest); code != 1 || !strings.Contains(errOut, "not trusted") {
+		t.Fatalf("verify-manifest untrusted: %d, %s", code, errOut)
+	}
+
+	// Release-key-signed manifest with -cert.
+	releaseManifest := at("release-manifest.json")
+	if code, _, errOut := run(t, "manifest",
+		"-url", "https://updates.example.com/demo-1.0.1.nsgopkg",
+		"-cert", at("release.cert"),
+		"-out", releaseManifest,
+		pkgPath,
+	); code != 0 {
+		t.Fatalf("manifest (release): %s", errOut)
+	}
+	if code, _, errOut := run(t, "verify-manifest", "-root", public["root"], releaseManifest); code != 0 || !strings.Contains(errOut, "verified manifest") {
+		t.Fatalf("verify-manifest (release): %d, %s", code, errOut)
+	}
+
+	// Revoking the release key rejects the release-signed manifest.
+	releasePub, _ := pkg.DecodePublicKey(public["release"])
+	if code, _, errOut := run(t, "revoke", "-sequence", "1", "-keys", pkg.KeyID(releasePub), "-out", at("revoked.json")); code != 0 {
+		t.Fatalf("revoke: %s", errOut)
+	}
+	if code, _, errOut := run(t, "verify-manifest", "-root", public["root"], "-revocations", at("revoked.json"), releaseManifest); code != 1 || !strings.Contains(errOut, "revoked") {
+		t.Fatalf("verify-manifest revoked release key: %d, %s", code, errOut)
+	}
+
+	// Required flags check.
+	if code, _, errOut := run(t, "manifest", pkgPath); code != 1 || !strings.Contains(errOut, "-url is required") {
+		t.Fatalf("manifest missing -url: %d, %s", code, errOut)
+	}
+	if code, _, errOut := run(t, "verify-manifest", rootManifest); code != 1 || !strings.Contains(errOut, "-root is required") {
+		t.Fatalf("verify-manifest missing -root: %d, %s", code, errOut)
+	}
+}
