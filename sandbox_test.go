@@ -886,6 +886,154 @@ export function trigger() {
 	}
 }
 
+func TestPluginHardenedConcurrentPromiseReactionBudgetCut(t *testing.T) {
+	if !js.Properties().TracksReactions {
+		t.Skip("the engine runs a promise reaction under the call that drains it, not the one that registered it")
+	}
+	if runtime.GOOS == "js" {
+		t.Skip("the page's engine cannot interrupt a running slice")
+	}
+	p := verified(t, `let release;
+const shared = new Promise(resolve => { release = resolve; });
+export function checkHardening() {
+	"use strict";
+	const origThen = Promise.prototype.then;
+	const origCtor = Promise.prototype.constructor;
+	let thenBlocked = false;
+	let ctorBlocked = false;
+	try { Promise.prototype.then = () => {}; } catch (_) { thenBlocked = true; }
+	try { Promise.prototype.constructor = function() {}; } catch (_) { ctorBlocked = true; }
+	return {
+		promiseFrozen: Object.isFrozen(Promise),
+		protoFrozen: Object.isFrozen(Promise.prototype),
+		thenBlocked: thenBlocked && Promise.prototype.then === origThen,
+		ctorBlocked: ctorBlocked && Promise.prototype.constructor === origCtor,
+		isInstance: shared instanceof Promise,
+	};
+}
+export function slowThen() {
+	return shared.then(() => { for (;;) {} });
+}
+export async function fastAwait() {
+	await shared;
+	return "ok-await";
+}
+export function fastThen() {
+	return shared.then(() => "ok-then");
+}
+export function dispatch() {
+	release();
+	return "dispatched";
+}`, pkg.Capabilities{})
+	limits := tsx.Limits{Load: time.Second, Call: 80 * time.Millisecond, Harden: true}
+	var plugin *tsx.Plugin
+	var loadErr error
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		plugin, loadErr = tsx.Load(cx, p, tsx.Sandbox{Limits: &limits})
+		return core.View{}
+	})
+	if loadErr != nil {
+		t.Fatal(loadErr)
+	}
+	hardenResult, err := callPlugin(t, app, plugin, "checkHardening")
+	if err != nil {
+		t.Fatalf("checkHardening failed: %v", err)
+	}
+	m, _ := hardenResult.(map[string]any)
+	for _, k := range []string{"promiseFrozen", "protoFrozen", "thenBlocked", "ctorBlocked", "isInstance"} {
+		if m[k] != true {
+			t.Fatalf("checkHardening[%s] = %v, want true (all: %v)", k, m[k], m)
+		}
+	}
+
+	var slowErr, fastAwaitErr, fastThenErr, dispatchErr error
+	var fastAwaitVal, fastThenVal, dispatchVal any
+	slowDone, fastAwaitDone, fastThenDone, dispatchDone := 0, 0, 0, 0
+	app.Post(func() {
+		plugin.Call("slowThen", nil, func(_ any, err error) {
+			slowDone++
+			slowErr = err
+		})
+		plugin.Call("fastAwait", nil, func(v any, err error) {
+			fastAwaitDone++
+			fastAwaitVal, fastAwaitErr = v, err
+		})
+		plugin.Call("fastThen", nil, func(v any, err error) {
+			fastThenDone++
+			fastThenVal, fastThenErr = v, err
+		})
+		plugin.Call("dispatch", nil, func(v any, err error) {
+			dispatchDone++
+			dispatchVal, dispatchErr = v, err
+		})
+	})
+	app.WaitUntil(5*time.Second, func() bool {
+		return slowDone > 0 && fastAwaitDone > 0 && fastThenDone > 0 && dispatchDone > 0
+	})
+	app.Post(plugin.Close)
+	app.Settle()
+
+	if slowDone != 1 || !errors.Is(slowErr, tsx.ErrBudget) {
+		t.Fatalf("slowThen = %d (%v), want 1 (ErrBudget)", slowDone, slowErr)
+	}
+	if fastAwaitDone != 1 || fastAwaitErr != nil || fastAwaitVal != "ok-await" {
+		t.Fatalf("fastAwait = %d (%v, %v), want 1 (ok-await, nil)", fastAwaitDone, fastAwaitVal, fastAwaitErr)
+	}
+	if fastThenDone != 1 || fastThenErr != nil || fastThenVal != "ok-then" {
+		t.Fatalf("fastThen = %d (%v, %v), want 1 (ok-then, nil)", fastThenDone, fastThenVal, fastThenErr)
+	}
+	if dispatchDone != 1 || dispatchErr != nil || dispatchVal != "dispatched" {
+		t.Fatalf("dispatch = %d (%v, %v), want 1 (dispatched, nil)", dispatchDone, dispatchVal, dispatchErr)
+	}
+}
+
+func TestPromiseReactionStaysUntrackedInEffect(t *testing.T) {
+	p := verified(t, `import { signal, effect } from "nsgo";
+const s = signal(0);
+let runs = 0;
+let reactionRuns = 0;
+effect(() => {
+	runs++;
+	Promise.resolve().then(() => {
+		s();
+		reactionRuns++;
+	});
+	(async () => {
+		await Promise.resolve();
+		s();
+		reactionRuns++;
+	})();
+});
+export function bump() {
+	s.set(s() + 1);
+	return { runs, reactionRuns };
+}`, pkg.Capabilities{})
+	var plugin *tsx.Plugin
+	var loadErr error
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		plugin, loadErr = tsx.Load(cx, p, tsx.Sandbox{WebUnisolated: true})
+		return core.View{}
+	})
+	if loadErr != nil {
+		t.Fatal(loadErr)
+	}
+	app.Settle()
+	v, err := callPlugin(t, app, plugin, "bump")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.Settle()
+	m, _ := v.(map[string]any)
+	if number(m["runs"]) != 1 {
+		t.Fatalf("effect ran %v times after signal update read only in promise reactions, want 1", m["runs"])
+	}
+	if number(m["reactionRuns"]) < 2 {
+		t.Fatalf("reactionRuns = %v, want >= 2", m["reactionRuns"])
+	}
+	app.Post(plugin.Close)
+	app.Settle()
+}
+
 func TestPluginCallSliceTimeout(t *testing.T) {
 	if runtime.GOOS == "js" {
 		t.Skip("the page's engine cannot interrupt a running slice")
@@ -919,9 +1067,6 @@ export function hits() { return later; }`, pkg.Capabilities{})
 		{"shared-promise", "sharedPromise", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.export == "sharedPromise" && !js.Properties().TracksReactions {
-				t.Skip("the engine runs a promise reaction under the call that drains it, not the one that registered it")
-			}
 			limits := tsx.Limits{Load: time.Second, Call: 100 * time.Millisecond, CallTotal: tc.total}
 			var plugin *tsx.Plugin
 			var loadErr error
@@ -1001,9 +1146,6 @@ export async function serviceClipboard() {
 		{"service-clipboard", "serviceClipboard", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.export == "sharedPromise" && !js.Properties().TracksReactions {
-				t.Skip("the engine runs a promise reaction under the call that drains it, not the one that registered it")
-			}
 			limits := tsx.Limits{Load: time.Second, Call: 100 * time.Millisecond, CallTotal: tc.total}
 			h := core.NewHost()
 			var app *nsgotest.App

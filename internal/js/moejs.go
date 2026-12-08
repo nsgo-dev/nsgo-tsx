@@ -21,7 +21,7 @@ import (
 	"github.com/go-sourcemap/sourcemap"
 )
 
-var engineProperties = EngineProperties{CanInterrupt: true}
+var engineProperties = EngineProperties{CanInterrupt: true, TracksReactions: true}
 
 // Program is a script compiled for RunProgram.
 type Program struct {
@@ -77,13 +77,24 @@ func inlineSourceMap(name, src string) *sourcemap.Consumer {
 
 // Runtime is a JavaScript realm backed by moejs.
 type Runtime struct {
-	realm   *engine.Realm
-	mapper  FieldNameMapper
-	tracker AsyncContextTracker
+	realm     *engine.Realm
+	mapper    FieldNameMapper
+	tracker   AsyncContextTracker
+	jobFilter func(any) bool
 	// depth counts the calls from Go into JS under way: the outermost one
 	// runs the promise jobs the calls queued as it returns.
-	depth  int
-	protos map[reflect.Type]*engine.Object
+	depth            int
+	draining         bool
+	jobs             []trackedJob
+	pending          map[weak.Pointer[engine.Object]]*pendingPromise
+	pendingCompacted int
+	promiseCtor      *engine.Object
+	origPromiseCtor  *engine.Object
+	promiseProto     *engine.Object
+	origPromiseThen  *engine.Object
+	ctorKey          engine.PropertyKey
+	speciesKey       engine.PropertyKey
+	protos           map[reflect.Type]*engine.Object
 	// maps are the source maps of the scripts run, by name, which stacks
 	// are read through.
 	maps map[string]*sourcemap.Consumer
@@ -99,12 +110,14 @@ type Runtime struct {
 }
 
 func New() *Runtime {
-	return &Runtime{
+	r := &Runtime{
 		realm:  engine.NewRealmWith(engine.RealmOptions{}),
 		mapper: uncapMapper{},
 		protos: map[reflect.Type]*engine.Object{},
 		maps:   map[string]*sourcemap.Consumer{},
 	}
+	r.installPromiseTracking()
+	return r
 }
 
 // enter runs f as a call from Go into JS. The outermost call runs the
@@ -126,6 +139,9 @@ func (r *Runtime) enter(f func() error) (err error) {
 			realm.RestoreCallState(saved)
 			if outer {
 				realm.DropJobs(errPanicked)
+				if r.jobFilter == nil {
+					r.dropTrackedJobs()
+				}
 			}
 		}
 	}()
@@ -144,22 +160,60 @@ func (r *Runtime) enter(f func() error) (err error) {
 
 var errPanicked = errors.New("js: a Go panic unwound the call")
 
-func (r *Runtime) release(err error) error {
-	if t := r.tracker; t != nil && r.realm.JobsPending() {
-		t.Resumed(t.Grab())
-		defer t.Exited()
+func (r *Runtime) release(callErr error) error {
+	if _, interrupted := callErr.(*engine.InterruptedError); interrupted {
+		err := r.realm.ReleaseJobs(callErr)
+		if r.jobFilter == nil {
+			r.dropTrackedJobs()
+		}
+		return err
 	}
-	return r.realm.ReleaseJobs(err)
+	err := r.releaseEngineJobs(callErr)
+	if _, interrupted := err.(*engine.InterruptedError); interrupted {
+		if r.jobFilter == nil {
+			r.dropTrackedJobs()
+		}
+		return r.wrapInterrupted(err, callErr)
+	}
+	return r.drainTrackedJobs(err)
+}
+
+func (r *Runtime) releaseEngineJobs(callErr error) (err error) {
+	t := r.tracker
+	if t != nil && r.realm.JobsPending() {
+		t.Resumed(t.Grab())
+		exited := false
+		interrupted := false
+		defer func() {
+			if !exited && !interrupted {
+				t.Exited()
+			}
+		}()
+		err = r.realm.ReleaseJobs(callErr)
+		if _, ok := err.(*engine.InterruptedError); ok {
+			interrupted = true
+			return err
+		}
+		exited = true
+		t.Exited()
+		return err
+	}
+	return r.realm.ReleaseJobs(callErr)
 }
 
 // value runs f as a call into JS, returning what it returns.
 func (r *Runtime) value(f func() (engine.Value, error)) (Value, error) {
 	var v engine.Value
+	var ok bool
 	err := r.enter(func() (err error) {
 		v, err = f()
+		ok = err == nil
 		return err
 	})
 	if err != nil {
+		if _, interrupted := err.(*InterruptedError); interrupted && ok {
+			return r.wrap(v), err
+		}
 		return nil, err
 	}
 	return r.wrap(v), nil
@@ -230,6 +284,9 @@ func (r *Runtime) NewPromise() (*Promise, func(any) error, func(any) error) {
 			arg := raw(r.ToValue(v))
 			return r.enter(func() error {
 				_, err := r.realm.CallObject(f.o, engine.Undefined(), []engine.Value{arg})
+				if err == nil {
+					r.afterSettle(p)
+				}
 				return err
 			})
 		}
@@ -317,12 +374,23 @@ func (r *Runtime) SetTimeSource(now func() time.Time)        { r.realm.SetNow(no
 
 func (r *Runtime) SetAsyncContextTracker(tracker AsyncContextTracker) { r.tracker = tracker }
 
-// SetPromiseJobFilter does nothing: moejs drops the queued jobs when it
-// interrupts a call.
-func (r *Runtime) SetPromiseJobFilter(func(any) bool) {}
+// SetPromiseJobFilter installs a filter that decides whether a queued tracked
+// promise reaction may run. When non-nil, unstarted reactions are retained
+// across an interrupt so DrainPromiseJobs can resume independent calls.
+func (r *Runtime) SetPromiseJobFilter(filter func(any) bool) {
+	r.jobFilter = filter
+	if filter == nil {
+		r.dropTrackedJobs()
+	}
+}
 
-// DrainPromiseJobs has nothing to run: the outermost call runs the jobs.
-func (r *Runtime) DrainPromiseJobs() error { return nil }
+// DrainPromiseJobs runs any retained tracked promise reactions.
+func (r *Runtime) DrainPromiseJobs() error {
+	if len(r.jobs) == 0 {
+		return nil
+	}
+	return r.wrapError(r.drainTrackedJobs(nil))
+}
 
 func (r *Runtime) Interrupt(value any) { r.realm.Interrupt(value) }
 func (r *Runtime) ClearInterrupt()     { r.realm.ClearInterrupt() }
@@ -379,6 +447,7 @@ func (r *Runtime) liveRoots(add func(engine.Value)) {
 			add(engine.ObjectValue(o.o))
 		}
 	}
+	r.promiseLiveRoots(add)
 }
 
 // TrackCallers does nothing: the engine captures the current call stack.
@@ -463,7 +532,10 @@ func (e *Exception) String() string { return e.Error() }
 func (e *Exception) Unwrap() error { return e.err.Unwrap() }
 
 // InterruptedError stops a call the host interrupted.
-type InterruptedError struct{ err *engine.InterruptedError }
+type InterruptedError struct {
+	err     *engine.InterruptedError
+	callErr error
+}
 
 func (e *InterruptedError) Error() string  { return e.err.Error() }
 func (e *InterruptedError) String() string { return e.err.Error() }
@@ -472,9 +544,9 @@ func (e *InterruptedError) Unwrap() error  { return e.err.Unwrap() }
 // Value is what the host interrupted the call with.
 func (e *InterruptedError) Value() any { return e.err.Value }
 
-// CallError is nil: moejs drops the jobs an interrupt cut, the calls' among
-// them.
-func (*InterruptedError) CallError() error { return nil }
+// CallError is the error the outermost call returned before a queued promise
+// reaction was interrupted, or nil if the call itself succeeded.
+func (e *InterruptedError) CallError() error { return e.callErr }
 
 // StackOverflowError is kept for the shared API: moejs throws a RangeError
 // past its call depth, which JS can catch.
@@ -490,6 +562,13 @@ func (r *Runtime) wrapError(err error) error {
 		return nil
 	case *engine.Exception:
 		return &Exception{r: r, err: e}
+	case *InterruptedError:
+		if _, ok := e.err.Value.(*engine.MemoryLimitError); ok && r.onMemoryLimit != nil {
+			if cause := r.onMemoryLimit(); cause != nil {
+				e = &InterruptedError{err: &engine.InterruptedError{Value: cause}, callErr: e.callErr}
+			}
+		}
+		return e
 	case *engine.InterruptedError:
 		if _, ok := e.Value.(*engine.MemoryLimitError); ok && r.onMemoryLimit != nil {
 			if cause := r.onMemoryLimit(); cause != nil {

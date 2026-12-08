@@ -150,7 +150,7 @@ trust.Accept(p) // 运行之后，更旧的构建会被拒绝
 
 原生函数之间的相互调用与 JS 调用一样计入这一深度：作为内置函数的 getter、`toString` 或 `valueOf`，`exec` 被换成自身其他方法的正则表达式，嵌套的 `Reflect.apply`，以及绑定函数或代理的链，超过深度时抛出可捕获的 `RangeError`，而不会让应用退出；嵌套更深的插件值在转换为 Go 值时以 `RangeError` 让该调用失败。
 
-在原生平台上，`Limits.Call` 限制每一段 JavaScript 的连续执行时间，包括定时器回调和 `await` 后恢复的执行。若其中一段被中断，仍在等待结果的 `Plugin.Call` 只回调一次并返回 `tsx.ErrBudget`，同时停止该调用剩余的定时器、忽略迟到的宿主应答。互不相关的调用继续运行，但被中断那一段中排队的 Promise 回调会被丢弃，Promise 的后续执行在取出它的那次调用的时间片中运行。正则表达式随运行它的时间片一起停止。
+在原生平台上，`Limits.Call` 限制每一段 JavaScript 的连续执行时间，包括定时器回调和 `await` 后恢复的执行。每个 Promise 回调都在注册它的那次 `Plugin.Call` 的归属与预算下运行：若某段执行被中断，只有拥有该回调的调用会返回一次 `tsx.ErrBudget`，停止其剩余定时器、丢弃其队列中剩余的 Promise 回调并忽略迟到的宿主应答；队列中其他独立调用注册的 Promise 回调会继续正常执行，负责排空队列的外层调用也保留自身结果。正则表达式随运行它的时间片一起停止。
 
 `Limits.CallTotal` 为每次插件调用和沙盒视图事件设置截止时间，等待时间也计入。即使调用已完成，它启动的定时器、interval、动画帧、Promise 后续回调和宿主应答仍受这个截止时间限制。到期后，待执行的工作被丢弃，仍在等待结果的调用以 `tsx.ErrBudget` 失败。入口模块启动的工作受 `Limits.Load` 限制。当 `Load` 为零时，改用 `CallTotal`。宿主主动送达的事件从送达时起受 `CallTotal` 限制。用 `Plugin.CallWithBudget` 获取等待中的调用预算句柄。宿主可通过 `Scope.Post` 在截止前调用 `budget.Extend(duration)`，仅延长这次调用的预算。
 

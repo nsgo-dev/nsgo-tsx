@@ -69,6 +69,68 @@ func TestPromiseReactionTiming(t *testing.T) {
 	}
 }
 
+type testContextTracker struct {
+	current any
+	stack   []any
+}
+
+func (t *testContextTracker) Grab() any { return t.current }
+func (t *testContextTracker) Resumed(ctx any) {
+	t.stack = append(t.stack, t.current)
+	t.current = ctx
+}
+func (t *testContextTracker) Exited() {
+	n := len(t.stack) - 1
+	t.current = t.stack[n]
+	t.stack = t.stack[:n]
+}
+
+func TestPromiseReactionContextTracking(t *testing.T) {
+	if !Properties().TracksReactions {
+		t.Skip("the engine does not track promise reaction registration contexts")
+	}
+	r := newRuntime(t)
+	tracker := &testContextTracker{}
+	r.SetAsyncContextTracker(tracker)
+
+	var seen []string
+	if err := r.Set("record", func(tag string) {
+		ctx, _ := tracker.current.(string)
+		seen = append(seen, tag+":"+ctx)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	run(t, r, `
+		var release;
+		var shared = new Promise(resolve => { release = resolve; });
+		class SubPromise extends Promise {}
+		var subRelease;
+		var subShared = new SubPromise(resolve => { subRelease = resolve; });
+	`)
+
+	tracker.current = "call-then"
+	run(t, r, `shared.then(() => record("then"))`)
+
+	tracker.current = "call-await"
+	run(t, r, `(async () => { await shared; record("await"); })()`)
+
+	tracker.current = "call-sub"
+	run(t, r, `subShared.then(() => record("sub"))`)
+
+	tracker.current = "call-settle"
+	run(t, r, `release(); subRelease();`)
+
+	want := []string{"then:call-then", "await:call-await", "sub:call-sub"}
+	if len(seen) != len(want) {
+		t.Fatalf("seen = %v, want %v", seen, want)
+	}
+	for i := range want {
+		if seen[i] != want[i] {
+			t.Fatalf("seen[%d] = %q, want %q (all: %v)", i, seen[i], want[i], seen)
+		}
+	}
+}
+
 func TestExport(t *testing.T) {
 	r := newRuntime(t)
 	cases := map[string]any{

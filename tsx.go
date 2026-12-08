@@ -167,11 +167,10 @@ func (c *continuations) Grab() any { return c.r.current }
 func (c *continuations) Resumed(ctx any) {
 	r := c.r
 	c.resume = append(c.resume, continuation{tracking: r.cx.PauseTracking(), owner: r.current})
-	if dl, ok := ctx.(*deadline); ok && dl != nil {
-		r.current = dl
-		if r.depth > 0 {
-			r.adopt(dl)
-		}
+	dl, _ := ctx.(*deadline)
+	r.current = dl
+	if dl != nil && r.depth > 0 {
+		r.adopt(dl)
 	}
 }
 

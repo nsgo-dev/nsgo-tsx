@@ -43,13 +43,13 @@ The alternatives to moejs fail a [principle](../../AGENTS.md#principles) or a ta
 | The system's (JavaScriptCore) | A bridge per platform; Android's runs only out of process |
 | goja, the engine before moejs | Slower, no heap limit, and a fork for native recursion depth and allocation metering |
 
-The runtime reads engine differences from `internal/js.Properties`: interrupting a running slice on moejs, and promise reactions on a later page turn, built-in `Intl` and access to the containing page's APIs on the browser engine. Neither engine runs a promise reaction under the call that registered it (`TracksReactions`).
+The runtime reads engine differences from `internal/js.Properties`: interrupting a running slice and tracking promise reaction owners (`TracksReactions`) on moejs, and promise reactions on a later page turn, built-in `Intl` and access to the containing page's APIs on the browser engine.
 
 What moejs lacks, and the answer:
 
 - **ES modules and `import()` of a bundle's own modules**: esbuild links the app into one script and lowers `import()`; imports of NSGo's modules become `require` of the modules the runtime makes.
 - **Bytecode in packages**: bundles carry source, compiled as they load.
-- **An async context**: moejs runs promise continuations as the outermost JS call returns, which may be an effect's, so the adapter runs them untracked (`AsyncContextTracker`), as QuickJS's run after the effect in NSH, under the owner of the call that drains them.
+- **An async context**: moejs has no built-in async context hook and drops its own job queue on interrupt, so the moejs adapter wraps `Promise` and `Promise.prototype.then` before hardening freezes them (routing `await` through `then` as well), captures the `AsyncContextTracker` context at registration time, and drains reactions one by one from a Go-managed queue—untracked as QuickJS's run after the effect in NSH, under the owner of the call that registered each reaction, and retaining independent calls' queued reactions across a budget cut (`SetPromiseJobFilter`, `DrainPromiseJobs`).
 - **Locale data**: moejs's `Intl` has eleven languages and no `Collator`, so `intl.go` gives `Intl.NumberFormat`, `PluralRules` and `Collator` CLDR's data through `golang.org/x/text`, dates in English, and patches `Number`, `Date` and `String`'s locale methods.
 - **Speed**: slower than V8 and about QuickJS's, so NSH's first performance rule still holds: only the app's code is JS.
 
@@ -70,7 +70,7 @@ Each `js.Runtime` on the web is a realm of its own, a hidden iframe of the page'
 - What JS throws comes back as an `*Exception`, its stack read through the bundle's source map as on moejs; a JS error a Go function panics with is thrown in JS; any other Go panic unwinds JS and goes on in the Go code that called it, even if JS caught it.
 - Promise reactions and the browser's own callbacks run once Go gives the page its turn, after the engine's commit, not as the outermost call returns. What they call of Go runs under the app's root, untracked, and a commit follows (`engine_browser.go`).
 
-  On moejs a continuation runs under the owner of the call that drains it. The page engine runs the continuation in a separate turn under the app root. `nsgotest`'s headless runs give the page its turn as they settle on the web.
+  On moejs a continuation runs under the owner of the call that registered it. The page engine runs the continuation in a separate turn under the app root. `nsgotest`'s headless runs give the page its turn as they settle on the web.
 - The page's `Intl` is the browser's; `intl.go` is moejs's alone.
 - The page's engine cannot be interrupted while JavaScript runs. `CallTotal` can drop NSGo's waiting work after control returns to Go. The browser supplies the stack depth, and sandbox hardening applies.
 - A sandbox with `Capabilities`, `Grant` or `DisableStorage` runs on the web in an opaque-origin `<iframe sandbox="allow-scripts">` (without `allow-same-origin`) with a nonce-locked `Content-Security-Policy` (`default-src 'none'; connect-src 'none'; ...`) and neutralized browser globals, reaching the host's Go-backed capabilities, reactive tree and timers over a private `MessagePort` transferred at bootstrap (`isolated.go`, `internal/js/isolated_browser.go`, `websrc/isolated.js`).

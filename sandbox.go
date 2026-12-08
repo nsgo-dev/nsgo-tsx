@@ -26,7 +26,7 @@ import (
 
 // Limits are what a bundle may use. Zero time budgets and quotas leave them unlimited.
 type Limits struct {
-	// Load limits the entry script and Call limits each slice of JS. On native targets, a Plugin.Call whose own slice is cut fails with ErrBudget; a promise reaction runs in the slice of the call that drains it. CallTotal limits the wall time of a plugin call or sandboxed view event and its work. At the deadline, pending work is dropped and a waiting call fails with ErrBudget. When CallTotal is set, work begun by the entry module is held to Load, or CallTotal when Load is zero.
+	// Load limits the entry script and Call limits each slice of JS. On native targets, a promise reaction runs under the owner of the Plugin.Call that registered it, so a budget cut fails only that call with ErrBudget while independent calls' queued reactions continue. CallTotal limits the wall time of a plugin call or sandboxed view event and its work. At the deadline, pending work is dropped and a waiting call fails with ErrBudget. When CallTotal is set, work begun by the entry module is held to Load, or CallTotal when Load is zero.
 	Load, Call, CallTotal time.Duration
 	// Harden deletes eval, makes the Function constructors throw and freezes the constructors and prototypes of the realm's built-ins, including typed arrays and DataView.
 	Harden bool
@@ -605,6 +605,14 @@ func (r *runtime) within(budget time.Duration, fn func() error) (err error, cut 
 					// after this entry returned a value or threw.
 					err = stop.CallError()
 				}
+			} else if inJob && r.retainPromiseJobs && owner != prev {
+				// A reaction registered with no owner (for example at load time
+				// without CallTotal) interrupted the queue while another call drained it.
+				cut = true
+				if r.onError != nil {
+					r.cx.Post(func() { r.onError(ErrBudget) })
+				}
+				err = stop.CallError()
 			}
 			if r.retainPromiseJobs {
 				r.cx.Post(r.resumePromiseJobs)
