@@ -1771,3 +1771,68 @@ throw new Error("entry failed");`, "entry failed"},
 		}
 	}
 }
+
+// TestSandboxDeepBoundConstructor verifies that new and Reflect.construct on a
+// 10⁵-deep Function.prototype.bind chain throw a catchable RangeError on moejs
+// instead of exhausting the call budget, while keeping Function.prototype.bind
+// frozen under hardening.
+func TestSandboxDeepBoundConstructor(t *testing.T) {
+	if runtime.GOOS == "js" {
+		t.Skip("deep bound constructor chain guard is specific to moejs")
+	}
+	p := verified(t, `let f = function Base() {};
+for (let i = 0; i < 100000; i++) f = f.bind(null);
+
+export function run() {
+	"use strict";
+	const origBind = Function.prototype.bind;
+	let bindBlocked = false;
+	try { Function.prototype.bind = () => {}; } catch (_) { bindBlocked = true; }
+
+	function catchName(fn) {
+		try {
+			fn();
+			return "ok";
+		} catch (e) {
+			return e.name;
+		}
+	}
+
+	return {
+		fnProtoFrozen: Object.isFrozen(Function.prototype),
+		bindBlocked: bindBlocked && Function.prototype.bind === origBind,
+		callErr: catchName(() => f()),
+		newErr: catchName(() => new f()),
+		reflectErr: catchName(() => Reflect.construct(f, [])),
+	};
+}`, pkg.Capabilities{})
+
+	limits := tsx.Limits{Load: 5 * time.Second, Call: 500 * time.Millisecond, Harden: true}
+	var plugin *tsx.Plugin
+	var loadErr error
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		plugin, loadErr = tsx.Load(cx, p, tsx.Sandbox{Limits: &limits})
+		return core.View{}
+	})
+	if loadErr != nil {
+		t.Fatalf("load plugin: %v", loadErr)
+	}
+	defer app.Post(plugin.Close)
+
+	got, err := callPlugin(t, app, plugin, "run")
+	if err != nil {
+		t.Fatalf("run failed: %v (want catchable RangeError, not budget cut)", err)
+	}
+	m, _ := got.(map[string]any)
+	for k, want := range map[string]any{
+		"fnProtoFrozen": true,
+		"bindBlocked":   true,
+		"callErr":       "RangeError",
+		"newErr":        "RangeError",
+		"reflectErr":    "RangeError",
+	} {
+		if m[k] != want {
+			t.Fatalf("result[%s] = %v, want %v (all: %v)", k, m[k], want, m)
+		}
+	}
+}

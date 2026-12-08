@@ -4,7 +4,7 @@ How TSX runs code it does not trust: the limits, capabilities and isolation a pa
 
 Limits and checks are Go's, never JS's, since a bundle holds only the app's code. Go code, an app's and its components', is trusted native code; only TSX modules are sandboxed, signed and held to capabilities (decided by the user, 2026-11-08). `tsx.Sandboxed(name, bundle, sandbox)` runs a bundle within a `tsx.Sandbox` (`sandbox.go`), which the Go code running it sets; `tsx.View` runs a package so.
 
-- **Stack depth.** moejs bounds every realm's JS calls at 4,096 frames (`engine.MaxCallDepth`), native calls from native code included, and throws a catchable `RangeError` past it; converting a value to Go (`Export`) stops past the same depth with a `RangeError`.
+- **Stack depth.** moejs bounds every realm's JS calls at 4,096 frames (`engine.MaxCallDepth`), native calls from native code included, and throws a catchable `RangeError` past it; converting a value to Go (`Export`) stops past the same depth with a `RangeError`. The moejs adapter also wraps `Function.prototype.bind` before hardening freezes it so bound chains past `engine.MaxCallDepth` return guarded native functions that preserve constructibility, `name`, `length` and prototype while throwing a catchable `RangeError` on call, `new` and `Reflect.construct` in O(1).
 
   NSH lets the host choose the depth; NSGo's native engine does not, and the browser's engine sets its own.
 - **Time budgets.** A native sandbox has `Limits.Load` and `Limits.Call` (10 seconds to load and 2 seconds per JS slice by default).

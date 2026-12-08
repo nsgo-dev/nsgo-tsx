@@ -94,6 +94,13 @@ type Runtime struct {
 	origPromiseThen  *engine.Object
 	ctorKey          engine.PropertyKey
 	speciesKey       engine.PropertyKey
+	origFunctionBind *engine.Object
+	functionProto    *engine.Object
+	lengthKey        engine.PropertyKey
+	nameKey          engine.PropertyKey
+	boundSpaceStr    *engine.String
+	boundMeta        map[weak.Pointer[engine.Object]]boundMeta
+	boundCompacted   int
 	protos           map[reflect.Type]*engine.Object
 	// maps are the source maps of the scripts run, by name, which stacks
 	// are read through.
@@ -117,6 +124,7 @@ func New() *Runtime {
 		maps:   map[string]*sourcemap.Consumer{},
 	}
 	r.installPromiseTracking()
+	r.installBindDepthGuard()
 	return r
 }
 
