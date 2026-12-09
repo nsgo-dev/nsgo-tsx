@@ -53,9 +53,7 @@ Dengan plugin ini, `nsgo build` dan `nsgo dev` mengompilasi TSX lebih dulu, `nsg
 
 TSX mengimpor primitif dari `nsgo`, komponen `base` dari `nsgo/base`, pengontrol game dari `nsgo/gamepad` (di bawah kapabilitas `gamepad` dalam paket bertanda tangan), suara dari `nsgo/audio` (di bawah `audio`), dan komponen `ui` dari `nsgo/ui`, setelah aplikasi mengimpor `github.com/nsgo-dev/nsgo-tsx/pkg/ui`; [`examples/gallery`](../../examples/gallery) menampilkannya.
 
-Untuk diagram Mermaid, impor `github.com/nsgo-dev/nsgo-diagram/tsx` demi efeknya di host Go, yang menambahkan `Diagram` ke modul `nsgo-diagram`; [NSGo Diagram](https://github.com/nsgo-dev/nsgo-diagram) menunjukkan pemakaiannya di `plugins` sebuah TextView.
-
-Untuk rumus yang diset, impor `github.com/nsgo-dev/nsgo-formula/tsx` demi efeknya di host Go, yang menambahkan `Formula` ke modul `nsgo-formula`; [NSGo Formula](https://github.com/nsgo-dev/nsgo-formula) menunjukkan pemakaiannya di `plugins` sebuah TextView.
+Untuk diagram Mermaid dan rumus yang diset, impor `github.com/nsgo-dev/nsgo-rich/tsx` demi efeknya di host Go, yang menambahkan `Diagram` dan `Formula` ke modul `nsgo-rich` (atau `github.com/nsgo-dev/nsgo-rich/diagram/tsx` hanya untuk `Diagram`, atau `github.com/nsgo-dev/nsgo-rich/formula/tsx` hanya untuk `Formula`); [NSGo Rich](https://github.com/nsgo-dev/nsgo-rich) menunjukkan pemakaiannya di `plugins` sebuah TextView dan di `Sandbox.Modules`.
 
 `UrlScheme.url()` membaca alamat aplikasi yang dilacak; `UrlScheme.setUrl(url, { history: "push" })` menambahkan entri alamat, atau menggantinya jika opsi dihilangkan. `UrlScheme.on("change", fn)` mengamati navigasi mundur, maju, dan perubahan hash di browser serta mengembalikan fungsi untuk berhenti berlangganan. Lihat [Alamat aplikasi](https://github.com/nsgo-dev/nsgo/blob/main/docs/public/id/addresses.md) untuk routing, validasi same-origin, dan hosting deep link.
 

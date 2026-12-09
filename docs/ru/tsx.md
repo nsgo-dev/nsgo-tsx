@@ -53,9 +53,7 @@ plugins:
 
 TSX импортирует примитивы из `nsgo`, компоненты `base` — из `nsgo/base`, игровые контроллеры — из `nsgo/gamepad` (в подписанных пакетах — с возможностью `gamepad`), звуки — из `nsgo/audio` (с возможностью `audio`), а компоненты `ui` — из `nsgo/ui`, если приложение импортирует `github.com/nsgo-dev/nsgo-tsx/pkg/ui`; их показывает [`examples/gallery`](../../examples/gallery).
 
-Для диаграмм Mermaid импортируйте `github.com/nsgo-dev/nsgo-diagram/tsx` ради его эффекта в Go-хосте: он добавляет `Diagram` в модуль `nsgo-diagram`; [NSGo Diagram](https://github.com/nsgo-dev/nsgo-diagram) показывает, как использовать его в `plugins` TextView.
-
-Для набранных формул импортируйте `github.com/nsgo-dev/nsgo-formula/tsx` ради его эффекта в Go-хосте: он добавляет `Formula` в модуль `nsgo-formula`; [NSGo Formula](https://github.com/nsgo-dev/nsgo-formula) показывает, как использовать его в `plugins` TextView.
+Для диаграмм Mermaid и набранных формул импортируйте `github.com/nsgo-dev/nsgo-rich/tsx` ради его эффекта в Go-хосте: он добавляет `Diagram` и `Formula` в модуль `nsgo-rich` (или `github.com/nsgo-dev/nsgo-rich/diagram/tsx` только для `Diagram`, либо `github.com/nsgo-dev/nsgo-rich/formula/tsx` только для `Formula`); [NSGo Rich](https://github.com/nsgo-dev/nsgo-rich) показывает, как использовать их в `plugins` TextView и в `Sandbox.Modules`.
 
 `UrlScheme.url()` читает отслеживаемый адрес приложения; `UrlScheme.setUrl(url, { history: "push" })` добавляет запись адреса или заменяет её, если параметры не указаны. `UrlScheme.on("change", fn)` отслеживает переходы браузера назад и вперёд и изменения хеша и возвращает функцию отписки. О маршрутизации, проверке того же источника (same-origin) и размещении глубоких ссылок см. [Адреса приложения](https://github.com/nsgo-dev/nsgo/blob/main/docs/public/ru/addresses.md).
 

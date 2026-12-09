@@ -53,9 +53,7 @@ Khi đó, `nsgo build` và `nsgo dev` biên dịch TSX trước, `nsgo dev` tả
 
 TSX import các phần tử cơ bản từ `nsgo`, các thành phần của `base` từ `nsgo/base`, tay cầm chơi game từ `nsgo/gamepad` (theo capability `gamepad` trong các package đã ký), âm thanh từ `nsgo/audio` (theo `audio`) và các thành phần của `ui` từ `nsgo/ui`, khi ứng dụng đã import `github.com/nsgo-dev/nsgo-tsx/pkg/ui`; [`examples/gallery`](../../examples/gallery) trình bày chúng.
 
-Để dùng sơ đồ Mermaid, hãy import `github.com/nsgo-dev/nsgo-diagram/tsx` để lấy hiệu ứng của nó trong host Go, thao tác này thêm `Diagram` vào module `nsgo-diagram`; [NSGo Diagram](https://github.com/nsgo-dev/nsgo-diagram) hướng dẫn dùng nó trong `plugins` của TextView.
-
-Để dàn trang công thức, hãy import `github.com/nsgo-dev/nsgo-formula/tsx` để lấy hiệu ứng của nó trong host Go, thao tác này thêm `Formula` vào module `nsgo-formula`; [NSGo Formula](https://github.com/nsgo-dev/nsgo-formula) hướng dẫn dùng nó trong `plugins` của TextView.
+Để dùng sơ đồ Mermaid và dàn trang công thức, hãy import `github.com/nsgo-dev/nsgo-rich/tsx` để lấy hiệu ứng của nó trong host Go, thao tác này thêm cả `Diagram` và `Formula` vào module `nsgo-rich` (hoặc `github.com/nsgo-dev/nsgo-rich/diagram/tsx` chỉ cho `Diagram`, hay `github.com/nsgo-dev/nsgo-rich/formula/tsx` chỉ cho `Formula`); [NSGo Rich](https://github.com/nsgo-dev/nsgo-rich) hướng dẫn dùng chúng trong `plugins` của TextView và trong `Sandbox.Modules`.
 
 `UrlScheme.url()` đọc địa chỉ ứng dụng đang được theo dõi; `UrlScheme.setUrl(url, { history: "push" })` thêm một mục địa chỉ, hoặc thay thế nó khi bỏ qua options. `UrlScheme.on("change", fn)` theo dõi các thao tác quay lại, tiến tới và thay đổi hash của trình duyệt, và trả về một hàm hủy đăng ký. Xem [Địa chỉ ứng dụng](https://github.com/nsgo-dev/nsgo/blob/main/docs/public/vi/addresses.md) để biết về định tuyến, kiểm tra cùng nguồn gốc (same-origin) và lưu trữ deep link.
 

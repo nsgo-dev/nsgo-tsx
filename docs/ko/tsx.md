@@ -53,9 +53,7 @@ plugins:
 
 TSX는 `nsgo`에서 기본 프리미티브를, `nsgo/base`에서 `base`의 컴포넌트를, `nsgo/gamepad`에서 게임 컨트롤러(서명된 패키지에서는 `gamepad` 권한 아래)를, `nsgo/audio`에서 사운드(`audio` 아래)를 임포트하며, 앱이 `github.com/nsgo-dev/nsgo-tsx/pkg/ui`를 임포트하면 `nsgo/ui`에서 `ui`의 컴포넌트도 임포트할 수 있습니다. [`examples/gallery`](../../examples/gallery)에서 이를 확인할 수 있습니다.
 
-Mermaid 다이어그램을 쓰려면 Go 호스트에서 `github.com/nsgo-dev/nsgo-diagram/tsx`를 부수 효과용으로 가져오세요. 그러면 모듈 `nsgo-diagram`에 `Diagram`이 추가됩니다. TextView의 `plugins`에서 쓰는 방법은 [NSGo Diagram](https://github.com/nsgo-dev/nsgo-diagram)을 참고하세요.
-
-수식을 조판하려면 Go 호스트에서 `github.com/nsgo-dev/nsgo-formula/tsx`를 부수 효과용으로 가져오세요. 그러면 모듈 `nsgo-formula`에 `Formula`가 추가됩니다. TextView의 `plugins`에서 쓰는 방법은 [NSGo Formula](https://github.com/nsgo-dev/nsgo-formula)를 참고하세요.
+Mermaid 다이어그램과 수식 조판을 쓰려면 Go 호스트에서 `github.com/nsgo-dev/nsgo-rich/tsx`를 부수 효과용으로 가져오세요. 그러면 모듈 `nsgo-rich`에 `Diagram`과 `Formula`가 모두 추가됩니다(`Diagram`만 쓰려면 `github.com/nsgo-dev/nsgo-rich/diagram/tsx`, `Formula`만 쓰려면 `github.com/nsgo-dev/nsgo-rich/formula/tsx`). TextView의 `plugins`와 `Sandbox.Modules`에서 쓰는 방법은 [NSGo Rich](https://github.com/nsgo-dev/nsgo-rich)를 참고하세요.
 
 `UrlScheme.url()`은 추적된 애플리케이션 주소를 읽으며, `UrlScheme.setUrl(url, { history: "push" })`는 주소 항목을 추가하고 옵션을 생략하면 현재 항목을 교체합니다. `UrlScheme.on("change", fn)`은 브라우저 뒤로 가기, 앞으로 가기 및 해시 변경을 관찰하고 구독 해제 함수를 반환합니다. 라우팅, 동일 출처 검증 및 딥 링크 호스팅에 대해서는 [애플리케이션 주소](https://github.com/nsgo-dev/nsgo/blob/main/docs/public/ko/addresses.md)를 참고하세요.
 

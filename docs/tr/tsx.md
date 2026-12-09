@@ -53,9 +53,7 @@ Böylece `nsgo build` ve `nsgo dev` TSX'i önceden derler, `nsgo dev` kaydedilen
 
 TSX temel yapı taşlarını `nsgo`'dan, `base`'in bileşenlerini `nsgo/base`'den, oyun kumandalarını `nsgo/gamepad`'den (imzalı paketlerde `gamepad` yeteneği altında), sesleri `nsgo/audio`'dan (`audio` altında) ve uygulama `github.com/nsgo-dev/nsgo-tsx/pkg/ui`'ı içe aktardığında `ui`'ın bileşenlerini `nsgo/ui`'dan içe aktarır; [`examples/gallery`](../../examples/gallery) bunları gösterir.
 
-Mermaid diyagramları için Go ana makinesinde `github.com/nsgo-dev/nsgo-diagram/tsx` paketini etkisi için içe aktarın; bu, `nsgo-diagram` modülüne `Diagram` ekler. [NSGo Diagram](https://github.com/nsgo-dev/nsgo-diagram) onu bir TextView'un `plugins` özelliğinde gösterir.
-
-Dizilmiş formüller için Go ana makinesinde `github.com/nsgo-dev/nsgo-formula/tsx` paketini etkisi için içe aktarın; bu, `nsgo-formula` modülüne `Formula` ekler. [NSGo Formula](https://github.com/nsgo-dev/nsgo-formula) onu bir TextView'un `plugins` özelliğinde gösterir.
+Mermaid diyagramları ve dizilmiş formüller için Go ana makinesinde `github.com/nsgo-dev/nsgo-rich/tsx` paketini etkisi için içe aktarın; bu, `nsgo-rich` modülüne hem `Diagram` hem `Formula` ekler (yalnızca `Diagram` için `github.com/nsgo-dev/nsgo-rich/diagram/tsx` veya yalnızca `Formula` için `github.com/nsgo-dev/nsgo-rich/formula/tsx`). [NSGo Rich](https://github.com/nsgo-dev/nsgo-rich) bunları bir TextView'un `plugins` özelliğinde ve `Sandbox.Modules` içinde gösterir.
 
 `UrlScheme.url()` izlenen uygulama adresini okur; `UrlScheme.setUrl(url, { history: "push" })` bir adres girdisi ekler ya da seçenekler verilmediğinde onu değiştirir. `UrlScheme.on("change", fn)` tarayıcının geri, ileri ve hash değişikliklerini gözlemler ve bir abonelikten çıkma fonksiyonu döndürür. Yönlendirme, aynı köken doğrulaması ve derin bağlantı barındırma için [Uygulama adresleri](https://github.com/nsgo-dev/nsgo/blob/main/docs/public/tr/addresses.md) sayfasına bakın.
 

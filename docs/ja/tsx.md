@@ -53,9 +53,7 @@ plugins:
 
 TSX では、プリミティブを `nsgo` から、`base` のコンポーネントを `nsgo/base` から、ゲームコントローラーを `nsgo/gamepad`（署名付きパッケージでは `gamepad` ケーパビリティ配下）から、サウンドを `nsgo/audio`（`audio` 配下）から、そしてアプリが `github.com/nsgo-dev/nsgo-tsx/pkg/ui` をインポートしている場合は `ui` のコンポーネントを `nsgo/ui` からインポートします。これらの一覧は [`examples/gallery`](../../examples/gallery) で確認できます。
 
-Mermaid の図を使うには、Go ホスト側で `github.com/nsgo-dev/nsgo-diagram/tsx` を副作用目的でインポートします。これによりモジュール `nsgo-diagram` に `Diagram` が追加されます。TextView の `plugins` での使い方は [NSGo Diagram](https://github.com/nsgo-dev/nsgo-diagram) を参照してください。
-
-数式を組版するには、Go ホスト側で `github.com/nsgo-dev/nsgo-formula/tsx` を副作用目的でインポートします。これによりモジュール `nsgo-formula` に `Formula` が追加されます。TextView の `plugins` での使い方は [NSGo Formula](https://github.com/nsgo-dev/nsgo-formula) を参照してください。
+Mermaid の図や数式を組版するには、Go ホスト側で `github.com/nsgo-dev/nsgo-rich/tsx` を副作用目的でインポートします。これによりモジュール `nsgo-rich` に `Diagram` と `Formula` の両方が追加されます（`Diagram` のみなら `github.com/nsgo-dev/nsgo-rich/diagram/tsx`、`Formula` のみなら `github.com/nsgo-dev/nsgo-rich/formula/tsx`）。TextView の `plugins` や `Sandbox.Modules` での使い方は [NSGo Rich](https://github.com/nsgo-dev/nsgo-rich) を参照してください。
 
 `UrlScheme.url()` は追跡中のアプリケーションアドレスを読み取り、`UrlScheme.setUrl(url, { history: "push" })` はアドレスエントリを追加します（オプションを省略した場合は現在のエントリを置き換えます）。`UrlScheme.on("change", fn)` はブラウザーの戻る・進む・ハッシュ変更を監視し、購読解除用の関数を返します。ルーティング、同一オリジン検証、ディープリンクのホスティングについては[アプリケーションアドレス](https://github.com/nsgo-dev/nsgo/blob/main/docs/public/ja/addresses.md)を参照してください。
 

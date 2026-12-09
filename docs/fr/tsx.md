@@ -53,9 +53,7 @@ Avec lui, `nsgo build` et `nsgo dev` compilent le TSX à l'avance, `nsgo dev` re
 
 TSX importe les primitives depuis `nsgo`, les composants de `base` depuis `nsgo/base`, les manettes de jeu depuis `nsgo/gamepad` (sous la capacité `gamepad` dans les paquets signés), les sons depuis `nsgo/audio` (sous `audio`) et ceux de `ui` depuis `nsgo/ui`, une fois que l’application importe `github.com/nsgo-dev/nsgo-tsx/pkg/ui` ; [`examples/gallery`](../../examples/gallery) les illustre.
 
-Pour les diagrammes Mermaid, importez `github.com/nsgo-dev/nsgo-diagram/tsx` pour son effet dans l’hôte Go, ce qui ajoute `Diagram` au module `nsgo-diagram` ; [NSGo Diagram](https://github.com/nsgo-dev/nsgo-diagram) le montre dans les `plugins` d’une TextView.
-
-Pour les formules composées, importez `github.com/nsgo-dev/nsgo-formula/tsx` pour son effet dans l’hôte Go, ce qui ajoute `Formula` au module `nsgo-formula` ; [NSGo Formula](https://github.com/nsgo-dev/nsgo-formula) le montre dans les `plugins` d’une TextView.
+Pour les diagrammes Mermaid et les formules composées, importez `github.com/nsgo-dev/nsgo-rich/tsx` pour son effet dans l’hôte Go, ce qui ajoute `Diagram` et `Formula` au module `nsgo-rich` (ou `github.com/nsgo-dev/nsgo-rich/diagram/tsx` pour `Diagram` uniquement, ou `github.com/nsgo-dev/nsgo-rich/formula/tsx` pour `Formula` uniquement) ; [NSGo Rich](https://github.com/nsgo-dev/nsgo-rich) les montre dans les `plugins` d’une TextView et dans `Sandbox.Modules`.
 
 `UrlScheme.url()` lit l’adresse suivie de l’application ; `UrlScheme.setUrl(url, { history: "push" })` ajoute une entrée d’adresse, ou la remplace lorsque les options sont omises. `UrlScheme.on("change", fn)` observe les navigations arrière et avant du navigateur ainsi que les changements de fragment (`#`), et renvoie une fonction de résiliation d’abonnement. Voir [Adresses d’application](https://github.com/nsgo-dev/nsgo/blob/main/docs/public/fr/addresses.md) pour le routage, la validation de même origine et l’hébergement de liens profonds.
 

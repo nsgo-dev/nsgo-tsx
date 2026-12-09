@@ -65,9 +65,7 @@ plugins:
 
 TSX imports the primitives from `nsgo`, `base`'s components from `nsgo/base`, game controllers from `nsgo/gamepad` (under the `gamepad` capability in signed packages), sounds from `nsgo/audio` (under `audio`), app updates from `nsgo/updater` (`checkForUpdate`, `checkInBackground`, `checkDaily`, `capability`, `status`, `setAutomaticChecks`, `setAutomaticDownloads` and `setChannel`, withheld from sandboxes unless `Sandbox.Modules` names it) and `ui`'s from `nsgo/ui`, once the app imports `github.com/nsgo-dev/nsgo-tsx/pkg/ui`; [`examples/gallery`](../../examples/gallery) shows them.
 
-For Mermaid diagrams, import `github.com/nsgo-dev/nsgo-diagram/tsx` for its effect in the Go host, which adds `Diagram` to the module `nsgo-diagram`; [NSGo Diagram](https://github.com/nsgo-dev/nsgo-diagram) shows it in a TextView's `plugins`.
-
-For typeset math, import `github.com/nsgo-dev/nsgo-formula/tsx` for its effect in the Go host, which adds `Formula` to the module `nsgo-formula`; [NSGo Formula](https://github.com/nsgo-dev/nsgo-formula) shows it in a TextView's `plugins`.
+For Mermaid diagrams and typeset math, import `github.com/nsgo-dev/nsgo-rich/tsx` for its effect in the Go host to add both `Diagram` and `Formula` to the module `nsgo-rich` (or `github.com/nsgo-dev/nsgo-rich/diagram/tsx` for `Diagram` only, or `github.com/nsgo-dev/nsgo-rich/formula/tsx` for `Formula` only); [NSGo Rich](https://github.com/nsgo-dev/nsgo-rich) shows them in a TextView's `plugins` and in `Sandbox.Modules`.
 
 `UrlScheme.url()` reads the tracked application address; `UrlScheme.setUrl(url, { history: "push" })` adds an address entry, or replaces it when options are omitted. `UrlScheme.on("change", fn)` observes browser back, forward and hash changes and returns an unsubscribe function. See [Application addresses](https://github.com/nsgo-dev/nsgo/blob/main/docs/public/en/addresses.md) for routing, same-origin validation and deep-link hosting.
 

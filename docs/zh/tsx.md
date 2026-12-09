@@ -65,9 +65,7 @@ plugins:
 
 TSX 从 `nsgo` 导入基本元素，从 `nsgo/base` 导入 `base` 的组件，从 `nsgo/gamepad` 读取游戏手柄（签名包需声明 `gamepad` 权限），从 `nsgo/audio` 加载音效（需声明 `audio` 权限），从 `nsgo/updater` 检查与管理应用更新（`checkForUpdate`、`checkInBackground`、`checkDaily`、`capability`、`status`、`setAutomaticChecks`、`setAutomaticDownloads` 与 `setChannel`，沙箱默认不可导入，需通过 `Sandbox.Modules` 放行）；应用导入 `github.com/nsgo-dev/nsgo-tsx/pkg/ui` 后，还能从 `nsgo/ui` 导入 `ui` 的组件；[`examples/gallery`](../../examples/gallery) 展示了这些组件。
 
-要使用 Mermaid 图表，在 Go 宿主中副作用导入 `github.com/nsgo-dev/nsgo-diagram/tsx`，它会把 `Diagram` 加到模块 `nsgo-diagram`；[NSGo Diagram](https://github.com/nsgo-dev/nsgo-diagram) 说明了如何在 TextView 的 `plugins` 中使用它。
-
-要排版公式，在 Go 宿主中副作用导入 `github.com/nsgo-dev/nsgo-formula/tsx`，它会把 `Formula` 加到模块 `nsgo-formula`；[NSGo Formula](https://github.com/nsgo-dev/nsgo-formula) 说明了如何在 TextView 的 `plugins` 中使用它。
+要使用 Mermaid 图表和排版公式，在 Go 宿主中副作用导入 `github.com/nsgo-dev/nsgo-rich/tsx`，它会把 `Diagram` 和 `Formula` 都加到模块 `nsgo-rich`（也可只导入 `github.com/nsgo-dev/nsgo-rich/diagram/tsx` 注册 `Diagram`，或 `github.com/nsgo-dev/nsgo-rich/formula/tsx` 注册 `Formula`）；[NSGo Rich](https://github.com/nsgo-dev/nsgo-rich) 说明了如何在 TextView 的 `plugins` 和 `Sandbox.Modules` 中使用它们。
 
 ## 在 TSX 中使用 Go
 

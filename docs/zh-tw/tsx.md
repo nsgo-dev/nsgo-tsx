@@ -53,9 +53,7 @@ plugins:
 
 TSX 會從 `nsgo` 匯入基礎原語、從 `nsgo/base` 匯入 `base` 的元件、從 `nsgo/gamepad` 匯入遊戲控制器（在已簽署的套件中需具備 `gamepad` 權限能力）、從 `nsgo/audio` 匯入音效（需具備 `audio` 權限能力），以及一旦應用程式匯入 `github.com/nsgo-dev/nsgo-tsx/pkg/ui` 後，即可從 `nsgo/ui` 匯入 `ui` 的元件；[`examples/gallery`](../../examples/gallery) 展示了這些元件。
 
-要使用 Mermaid 圖表，請在 Go 宿主中以副作用匯入 `github.com/nsgo-dev/nsgo-diagram/tsx`，它會把 `Diagram` 加到模組 `nsgo-diagram`；[NSGo Diagram](https://github.com/nsgo-dev/nsgo-diagram) 說明了如何在 TextView 的 `plugins` 中使用它。
-
-要排版公式，請在 Go 宿主中以副作用匯入 `github.com/nsgo-dev/nsgo-formula/tsx`，它會把 `Formula` 加到模組 `nsgo-formula`；[NSGo Formula](https://github.com/nsgo-dev/nsgo-formula) 說明了如何在 TextView 的 `plugins` 中使用它。
+要使用 Mermaid 圖表和排版公式，請在 Go 宿主中以副作用匯入 `github.com/nsgo-dev/nsgo-rich/tsx`，它會把 `Diagram` 和 `Formula` 都加到模組 `nsgo-rich`（也可只匯入 `github.com/nsgo-dev/nsgo-rich/diagram/tsx` 註冊 `Diagram`，或 `github.com/nsgo-dev/nsgo-rich/formula/tsx` 註冊 `Formula`）；[NSGo Rich](https://github.com/nsgo-dev/nsgo-rich) 說明了如何在 TextView 的 `plugins` 和 `Sandbox.Modules` 中使用它們。
 
 `UrlScheme.url()` 會讀取追蹤中的應用程式網址；`UrlScheme.setUrl(url, { history: "push" })` 會新增一筆網址項目，若省略選項則會取代目前項目。`UrlScheme.on("change", fn)` 會監聽瀏覽器的上一頁、下一頁與 hash 變更，並回傳取消訂閱函式。關於路由、同源驗證與深層連結託管，請參閱[應用程式網址](https://github.com/nsgo-dev/nsgo/blob/main/docs/public/zh-tw/addresses.md)。
 
