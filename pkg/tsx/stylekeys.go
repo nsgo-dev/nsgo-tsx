@@ -424,7 +424,7 @@ func (r *runtime) styleKey(s *core.Style, key string, v js.Value) {
 		r.check(key, v, ok)
 		s.Transition.Easing = c
 	case "animationName":
-		s.Animation.Keyframes = pick(r, key, v, map[string]core.Keyframes{"none": 0, "spin": core.KeyframesSpin,
+		s.Animation.Keyframes = pick(r, key, v, map[string]core.Keyframes{"none": {}, "spin": core.KeyframesSpin,
 			"ping": core.KeyframesPing, "pulse": core.KeyframesPulse, "bounce": core.KeyframesBounce})
 	case "animationDuration":
 		s.Animation.Duration = r.duration(key, v)

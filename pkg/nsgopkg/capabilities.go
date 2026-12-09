@@ -398,7 +398,7 @@ var knownPermissions = []string{
 	"accessibility", "screen-recording", "input-monitoring", "full-disk-access",
 	"app-management", "developer-tools", "automation", "microphone", "camera",
 	"contacts", "calendars", "reminders", "photos", "bluetooth", "media-library",
-	"local-network", "location", "background-location", "motion",
+	"local-network", "tracking", "location", "background-location", "motion",
 	"activity-recognition", "notifications",
 }
 

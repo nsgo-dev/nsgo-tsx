@@ -290,6 +290,7 @@ export type Permission =
   | "bluetooth"
   | "media-library"
   | "local-network"
+  | "tracking"
   | "location"
   | "background-location"
   | "motion"
