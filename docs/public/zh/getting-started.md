@@ -5,7 +5,7 @@ group: 快速开始
 order: 10
 ---
 
-三条命令即可创建并运行一个 TSX 应用。只需安装 Go（Apple 平台另需 Xcode），不需要 Node 或 npm。先按 [NSGo 快速开始指南](https://nsgo.dev/zh/docs/getting-started/)安装 `nsgo` CLI（v0.5.0 之后的版本或 nightly）。
+三条命令即可创建并运行一个 TSX 应用。只需安装 Go（Apple 平台另需 Xcode），不需要 Node 或 npm。先按 [NSGo 快速开始指南](https://nsgo.dev/zh/docs/getting-started/)安装 `nsgo` CLI（v0.6.0 及以上）。
 
 ## 创建第一个应用
 

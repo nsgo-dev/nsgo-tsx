@@ -31,7 +31,7 @@
 
 ## 安装
 
-NSGo TSX 是 NSGo 旁边的一个 Go 模块，支持的 Go 版本和目标平台与 NSGo 相同：iOS、tvOS、watchOS、Android、HarmonyOS、macOS、Windows、Linux、终端和网页（NSGo 的小程序只接受 Go 应用）。[安装 `nsgo`](https://github.com/nsgo-dev/nsgo/blob/main/docs/public/zh/getting-started.md#安装-nsgo)（v0.5.0 之后的版本或 nightly）后，从模板创建应用，模板会在 `go.mod` 里把 `nsgo` 和本模块的插件钉为工具：
+NSGo TSX 是 NSGo 旁边的一个 Go 模块，支持的 Go 版本和目标平台与 NSGo 相同：iOS、tvOS、watchOS、Android、HarmonyOS、macOS、Windows、Linux、终端和网页（NSGo 的小程序只接受 Go 应用）。[安装 `nsgo`](https://github.com/nsgo-dev/nsgo/blob/main/docs/public/zh/getting-started.md#安装-nsgo)（v0.6.0 及以上）后，从模板创建应用，模板会在 `go.mod` 里把 `nsgo` 和本模块的插件钉为工具：
 
 ```sh
 nsgo init -template github.com/nsgo-dev/nsgo-tsx#tsx myapp

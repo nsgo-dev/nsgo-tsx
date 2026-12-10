@@ -5,7 +5,7 @@ group: Get started
 order: 10
 ---
 
-Create and run a TSX app in three commands. You need Go and, for Apple targets, Xcode — no Node or npm is required. Install the `nsgo` CLI (after v0.5.0 or nightly) from [NSGo's getting started guide](https://nsgo.dev/docs/getting-started/).
+Create and run a TSX app in three commands. You need Go and, for Apple targets, Xcode — no Node or npm is required. Install the `nsgo` CLI (v0.6.0 or later) from [NSGo's getting started guide](https://nsgo.dev/docs/getting-started/).
 
 ## Create your first app
 

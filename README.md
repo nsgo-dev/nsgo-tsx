@@ -31,7 +31,7 @@
 
 ## Install
 
-NSGo TSX is a Go module beside NSGo for the same Go version and targets: iOS, tvOS, watchOS, Android, HarmonyOS, macOS, Windows, Linux, the terminal and the web (NSGo's mini programs take Go apps alone). With [`nsgo` installed](https://github.com/nsgo-dev/nsgo/blob/main/docs/public/en/getting-started.md#install-nsgo) (after v0.5.0 or nightly), start from a template that pins `nsgo` and this module's plugin as tools in `go.mod`:
+NSGo TSX is a Go module beside NSGo for the same Go version and targets: iOS, tvOS, watchOS, Android, HarmonyOS, macOS, Windows, Linux, the terminal and the web (NSGo's mini programs take Go apps alone). With [`nsgo` installed](https://github.com/nsgo-dev/nsgo/blob/main/docs/public/en/getting-started.md#install-nsgo) (v0.6.0 or later), start from a template that pins `nsgo` and this module's plugin as tools in `go.mod`:
 
 ```sh
 nsgo init -template github.com/nsgo-dev/nsgo-tsx#tsx myapp
