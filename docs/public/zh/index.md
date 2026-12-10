@@ -1,10 +1,10 @@
 ---
 title: 简介
-description: 用 TSX 和 Tailwind 类名编写 NSGo 应用，提前编译，不需要 Node。
+description: 用 TSX 和 Tailwind 类名编写跨平台原生 NSGo 应用，提前编译，不需要 Node。
 order: 1
 ---
 
-NSGo TSX 是 [NSGo](https://github.com/nsgo-dev/nsgo) 旁边的一个 Go 模块，让你用 TSX 编写 NSGo 应用：用 Tailwind 类名设置样式，由各平台的原生视图绘制。TSX 由 `nsgo` 工具的 TSX 插件提前编译，不需要 Node，发布的包里也不带编译器。
+NSGo TSX 是 [NSGo](https://github.com/nsgo-dev/nsgo) 旁边的一个 Go 模块，让你用 TSX 编写跨平台原生应用，并用 Tailwind 类名设置样式。`nsgo` 的 TSX 插件会提前编译 TSX，不需要 Node，发布包也不携带编译器。
 
 ```go
 //go:embed *.tsx nsgo.yaml
@@ -32,27 +32,34 @@ function App() {
 mount(App);
 ```
 
-除了独立应用外，NSGo TSX 还支持在 Go 宿主中校验并在[沙盒](sandbox.md)里运行下载的[签名包](packages.md)，以及发布纯 TSX 的 [OTA 增量更新](ota.md)。
+除了独立应用，Go 宿主还能在[沙盒](sandbox.md)中校验并运行可下载的[签名包](packages.md)，以及发布纯 TSX 的 [OTA 增量更新](ota.md)。
 
 ## 支持的平台
 
-NSGo TSX 支持与 NSGo 相同的 Go 版本和目标平台，唯独小程序和小游戏只接受 Go 应用：
+NSGo TSX 支持与 NSGo 相同的 Go 版本和目标平台，只有小程序与小游戏仅支持 Go 应用：
 
 | 平台 | 运行时 |
 | --- | --- |
-| iOS、tvOS、watchOS | moejs（内嵌 Go JS 引擎） |
-| Android、HarmonyOS | moejs |
-| macOS、Windows、Linux、终端 | moejs |
-| Web | 通过 WebAssembly 运行在浏览器 JS 引擎上 |
-| 小程序与小游戏 | 不支持（构建时拒绝；运行时返回 `tsx.ErrUnsupported`） |
+| iOS、tvOS、watchOS | 原生内置 JS 运行时（moejs） |
+| Android、HarmonyOS | 原生内置 JS 运行时（moejs） |
+| macOS、Windows、Linux、终端 | 原生内置 JS 运行时（moejs） |
+| Web | 通过 WebAssembly 使用浏览器 JavaScript 引擎 |
+| 小程序与小游戏 | 不支持 |
 
-## 与 NSGo 指南的分工
+## 阅读路径
 
-TSX 应用与 Go 应用共用布局、样式、主题、打包与发布流程。这些共通内容请查阅 [NSGo 指南](https://nsgo.dev/zh/docs/)；本组文档专注于 TSX 专有的工具链插件、模块、Go 互操作、测试、签名包与 OTA 更新。
+按顺序阅读以下指南，每一步都只依赖前面的内容：
 
-## 下一步
+1. [快速开始](getting-started.md) — 准备环境、创建第一个应用、修改交互并运行测试。
+2. [编写 TSX](basics.md) — 掌握信号状态、Tailwind 样式、`<If>` / `<Each>`、列表、上下文、异步资源与静态资源导入。
+3. [TSX 插件](plugin.md) — 配置主题、Tailwind 扩展、状态栏、热重载与 `nsgo tsx` 命令。
+4. [组件与模块](components.md) — 使用内置模块、`nsgo/ui` 控件、导航栈与平台特性。
+5. [在 TSX 中使用 Go](go-interop.md) — 向 TSX 暴露 Go 组件、同步/异步函数与类。
+6. [测试](testing.md) — 编写无头 `*.test.tsx` 测试、控制手动时钟与模拟选择器。
+7. [签名包](packages.md) — 构建、签名、校验并运行插件视图与函数型插件。
+8. [沙盒与限额](sandbox.md) — 限制权限、配额、超时预算、焦点与 Web iframe 隔离。
+9. [OTA 增量更新](ota.md) — 通过试用启动与自动回滚发布纯 TSX 更新。
 
-- [快速开始](getting-started.md)：从模板创建 TSX 应用，或在已有 NSGo 应用中启用 TSX 插件。
-- [组件与模块](components.md)：了解内置模块、UI 控件与平台功能。
-- [在 TSX 中使用 Go](go-interop.md)：注册 Go 组件、函数与类供 TSX 导入。
-- [签名包](packages.md)：构建、签名并运行沙盒化的 TSX 插件与页面。
+## 哪些内容在 NSGo 主指南中
+
+TSX 应用与 Go 应用共用布局规则、Tailwind 类名、主题、打包与上架流程。共用内容请参考 [NSGo 的指南](https://nsgo.dev/zh/docs/)，本系列文档专注介绍 TSX 专属能力。

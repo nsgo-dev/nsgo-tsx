@@ -1,15 +1,15 @@
 ---
 title: Go from TSX
-description: Register Go components, functions and classes for TSX to import with generated TypeScript types.
+description: Register Go components, sync or async functions and classes for TSX to import with generated types.
 group: Building apps
 order: 25
 ---
 
-A TSX app can import Go components, functions and classes registered in its Go host before `nsgo.Run` starts. Registration panics once an app has started, and registering into `nsgo` or `nsgo/...` is reserved for NSGo and this module.
+A TSX app can import Go components, functions and classes registered before `nsgo.Run` starts. Registration panics once an app has started, and the `nsgo` / `nsgo/...` module names are reserved for NSGo.
 
 ## Register Go components
 
-Use `tsx.Register` to expose Go `core.Node` structs under a module name:
+Expose Go `core.Node` structs under a module name with `tsx.Register`, then import them in TSX:
 
 ```go
 func init() {
@@ -19,39 +19,38 @@ func init() {
 }
 ```
 
-TSX imports them like any other component:
-
 ```tsx
 import { Badge } from "app/native";
 
 <Badge text="New" count={3} />;
 ```
 
-Exported struct fields map to JSX props by convention:
+Exported struct fields map to JSX props automatically:
 
 | Go field | TSX prop |
 | --- | --- |
 | Exported field (`Title`) | Lower camel case (`title`) |
-| `X` beside `XFunc func() T` | Single reactive prop `x` that updates without remounting |
+| `X` paired with `XFunc func() T` | Reactive prop `x` that updates without remounting |
 | `core.Node` | Slot prop |
 | `Children []core.Node` | JSX children |
 | `Class`, `Style` (`XClass`, `XStyle`) | Tailwind class string and style object |
-| `Ref` (`*core.Ref` or component ref) | `ref` prop exposing ref methods as promises |
+| `Ref` (`*core.Ref` or component ref) | `ref` prop with async methods |
 | `Label`, `Hint` | `accessibilityLabel`, `accessibilityHint` |
 | `NoX bool` | Negated boolean prop `x` (`true` unless set) |
-| `func(...)` (no results) | Event handler receiving a single payload object |
+| `func(...)` (no return value) | Event handler receiving a single payload object |
 | `func(...) core.Node` | Render prop |
 
-### Component registration options
+### Customize prop mapping
 
-Pass options to `tsx.Register` when a Go type needs custom naming, defaults or event shapes:
+Pass options to `tsx.Register` when Go types need explicit defaults, event field names or type prefixes:
 
-- `tsx.Default("Max", float64(100))` sets the default used when an optional prop is `undefined` or when a reactive getter returns `undefined`, without replacing the component.
-- `tsx.TypePrefix("Chip")` prefixes generated TypeScript types from the registered components' package (for example, `chips.Size` becomes `ChipSize`).
-- `tsx.Event("OnOpenChange", "open", "reason")` names the fields of a multi-argument event payload object (required when a Go callback takes multiple parameters).
-- `tsx.Rename`, `tsx.Omit`, `tsx.Preset`, `tsx.Flag`, `tsx.Enum`, `tsx.Union`, `tsx.Fields` and `tsx.Shape` customize prop names, omitted or preset fields, enum/union encodings and data shapes.
-
-Data fields with documented Go defaults can also be omitted in TSX: a `Flow` node's `width` and `height` measure its JSX content when absent, an edge's omitted `width` uses the default stroke, and a quota row's omitted `pace` leaves its pace mark hidden.
+| Option | Purpose |
+| --- | --- |
+| `tsx.Default("Max", float64(100))` | Fallback value when a prop or reactive getter returns `undefined` |
+| `tsx.Event("OnOpenChange", "open", "reason")` | Names fields of a multi-argument event payload object (required for 2+ args) |
+| `tsx.TypePrefix("Chip")` | Prefixes generated TypeScript types from that package (`chips.Size` -> `ChipSize`) |
+| `tsx.Rename`, `tsx.Omit`, `tsx.Preset`, `tsx.Flag` | Rename, hide, preset or flag-encode specific fields |
+| `tsx.Enum`, `tsx.Union`, `tsx.Fields`, `tsx.Shape` | Customize enum, union and nested data object encodings |
 
 ## Register Go functions and statics
 
@@ -67,20 +66,20 @@ tsx.RegisterFunctions("app/native", map[string]any{
 ```
 
 ```tsx
-import { greet, fetchItem } from "app/native";
+import { fetchItem, greet } from "app/native";
 
 const message = greet("World");
 const item = await fetchItem("42");
 ```
 
-- Functions whose first parameter is `context.Context` run asynchronously on their own goroutine and return a `Promise` in TSX; the context cancels when the app exits.
+- A leading `context.Context` makes the function asynchronous: it runs on its own goroutine, returns a `Promise` and cancels when the app exits.
 - Functions without a leading `context.Context` run synchronously during the JS call.
 - A leading `*core.Scope` receives the bundle's scope automatically.
 - A non-nil trailing `error` (or a panic) throws synchronously or rejects the returned promise with an `Error`.
 
 ## Register Go classes
 
-Use `tsx.RegisterClass[T]` to expose a Go struct pointer `*T` as a class TSX constructs with `new`:
+Use `tsx.RegisterClass[T]` to expose a Go struct pointer `*T` as a class constructed with `new`:
 
 ```go
 tsx.RegisterClass[Counter]("app/native", "Counter", tsx.Class[Counter]{
@@ -90,11 +89,19 @@ tsx.RegisterClass[Counter]("app/native", "Counter", tsx.Class[Counter]{
 })
 ```
 
-- Exported methods on `*T` become lower camel case instance methods in TSX.
-- Methods named in `Getters` become properties, paired with `SetX` as the setter when present.
-- Call `dispose()` (or use `using` via `[Symbol.dispose]`) to release the instance and invoke `Close()` if `T` implements it; calling methods on a disposed instance throws.
+```tsx
+import { Counter } from "app/native";
 
-## Types and binary size
+const counter = new Counter();
+console.log(counter.value);
+counter.dispose();
+```
 
-- **Generated types.** `go tool nsgo dev` and `go tool nsgo check` inspect your registered modules and emit TypeScript declarations into `.nsgo/types`, including `Promise<T>` for async functions and classes.
-- **Binary size.** Registering Go components and classes looks up exported fields and methods by reflection at runtime. That prevents the Go linker from eliminating unused exported methods across the binary, so linking `tsx` adds about 20 MB to a stripped desktop binary, growing with the packages the app links.
+- Exported methods on `*T` become lower camel case instance methods.
+- Methods listed in `Getters` become properties, paired with `SetX` as the setter when present.
+- Call `dispose()` (or use `using` via `[Symbol.dispose]`) to release the instance and call `Close()` if `T` implements it; calling methods on a disposed instance throws.
+
+## Generated types and binary size
+
+- **Autocomplete types.** `go tool nsgo dev` and `go tool nsgo check` inspect registered modules and emit TypeScript declarations into `.nsgo/types`, including `Promise<T>` for async functions and classes.
+- **Binary size.** Reflection-based field and method lookup prevents the Go linker from stripping unused exported methods across the binary, adding about 20 MB to a stripped desktop build (more as the app links additional packages).

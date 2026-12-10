@@ -34,5 +34,5 @@ Run `go tool nsgo check` and `go tool nsgo test` from the repository root, never
 - Record user-visible outcomes as one-clause bullets crediting PR authors (`(#12 by @alice)`) in a kebab-case fragment under [`changelog.d/`](changelog.d/README.md) with Keep a Changelog `###` headings, never in `CHANGELOG.md`.
 - At release time, integrate `changelog.d/` into `CHANGELOG.md`, and remove the published section once its GitHub Release is live.
 - Track planned work and gaps in GitHub Issues, never a roadmap file.
-- Keep `README.md` and `README.zh-CN.md` equivalent; everything else, including code comments, is English.
+- Keep `README.md` at the root and its translations under `docs/readme/` (`docs/readme/README.zh-CN.md` and any other `docs/readme/README.<lang>.md`) equivalent; everything else, including code comments, is English.
 - Keep documentation on the code branch and reconcile it during merges.

@@ -1,15 +1,15 @@
 ---
 title: 在 TSX 中使用 Go
-description: 注册 Go 组件、函数和类供 TSX 导入，并自动生成 TypeScript 类型。
+description: 注册 Go 组件、同步或异步函数与类供 TSX 导入，并自动生成 TypeScript 类型。
 group: 编写应用
 order: 25
 ---
 
-TSX 应用可以导入在 `nsgo.Run` 启动前由 Go 宿主注册的组件、函数和类。应用启动后再注册会 panic；向 `nsgo` 或 `nsgo/...` 模块注册仅保留给 NSGo 与本模块使用。
+TSX 应用可以导入在 `nsgo.Run` 启动之前注册的 Go 组件、函数与类。应用启动后再注册会触发 panic，且 `nsgo` 与 `nsgo/...` 模块名由 NSGo 保留。
 
 ## 注册 Go 组件
 
-使用 `tsx.Register` 将 Go 的 `core.Node` 结构体暴露到指定模块：
+使用 `tsx.Register` 将 Go 的 `core.Node` 结构体暴露到指定模块名，随后在 TSX 中导入：
 
 ```go
 func init() {
@@ -19,43 +19,42 @@ func init() {
 }
 ```
 
-在 TSX 中像普通组件一样导入使用：
-
 ```tsx
 import { Badge } from "app/native";
 
 <Badge text="New" count={3} />;
 ```
 
-导出的结构体字段按约定映射为 JSX 属性：
+导出的结构体字段会按约定自动映射为 JSX 属性：
 
 | Go 字段 | TSX 属性 |
 | --- | --- |
 | 导出字段（`Title`） | 小驼峰名称（`title`） |
-| `X` 搭配 `XFunc func() T` | 单个响应式属性 `x`，变化时不重建组件 |
+| 成对出现的 `X` 与 `XFunc func() T` | 响应式属性 `x`，变化时原地更新而不重建组件 |
 | `core.Node` | 插槽属性 |
 | `Children []core.Node` | JSX 子节点 |
 | `Class`、`Style`（`XClass`、`XStyle`） | Tailwind 类名字符串与样式对象 |
-| `Ref`（`*core.Ref` 或组件 ref） | `ref` 属性，其方法在 JS 中返回 Promise |
+| `Ref`（`*core.Ref` 或组件 ref） | `ref` 属性，其方法返回 Promise |
 | `Label`、`Hint` | `accessibilityLabel`、`accessibilityHint` |
-| `NoX bool` | 取反布尔属性 `x`（未设置时为 `true`） |
-| `func(...)`（无返回值） | 接收单个载荷对象的事件回调 |
+| `NoX bool` | 取反的布尔属性 `x`（未设置时默认为 `true`） |
+| `func(...)`（无返回值） | 事件回调，接收单个负载对象 |
 | `func(...) core.Node` | 渲染属性（render prop） |
 
-### 组件注册选项
+### 自定义属性映射
 
-当 Go 类型需要自定义命名、默认值或事件结构时，向 `tsx.Register` 传入选项：
+当 Go 类型需要显式默认值、多参数事件字段名或类型前缀时，向 `tsx.Register` 传入选项：
 
-- `tsx.Default("Max", float64(100))` 为可选属性传入 `undefined` 或响应式 getter 返回 `undefined` 时指定默认值，且不替换组件。
-- `tsx.TypePrefix("Chip")` 为所注册组件所在包生成的 TypeScript 类型加上前缀（例如 `chips.Size` 变成 `ChipSize`）。
-- `tsx.Event("OnOpenChange", "open", "reason")` 为多参数事件回调指定载荷对象的字段名（Go 回调有多个参数时必须提供）。
-- `tsx.Rename`、`tsx.Omit`、`tsx.Preset`、`tsx.Flag`、`tsx.Enum`、`tsx.Union`、`tsx.Fields` 和 `tsx.Shape` 用于自定义属性名、忽略或预设字段、枚举/联合类型编码以及数据形状。
-
-有文档说明的 Go 默认数据字段也可以在 TSX 中省略：`Flow` 节点的 `width` 和 `height` 缺省时按 JSX 内容测量，边的 `width` 缺省时使用默认线宽，配额行的 `pace` 缺省时不显示进度标记。
+| 选项 | 用途 |
+| --- | --- |
+| `tsx.Default("Max", float64(100))` | 当可选属性或响应式 getter 返回 `undefined` 时使用的默认值 |
+| `tsx.Event("OnOpenChange", "open", "reason")` | 为多参数事件回调的负载对象命名字段（2 个及以上参数必填） |
+| `tsx.TypePrefix("Chip")` | 为该包生成的 TypeScript 类型加前缀（如 `chips.Size` -> `ChipSize`） |
+| `tsx.Rename`、`tsx.Omit`、`tsx.Preset`、`tsx.Flag` | 重命名、隐藏、预设或按标志位编码特定字段 |
+| `tsx.Enum`、`tsx.Union`、`tsx.Fields`、`tsx.Shape` | 自定义枚举、联合类型与嵌套数据对象的编码形态 |
 
 ## 注册 Go 函数与静态方法
 
-使用 `tsx.RegisterFunctions` 向 TSX 暴露 Go 函数，使用 `tsx.RegisterStatics` 向已注册组件挂载静态函数：
+使用 `tsx.RegisterFunctions` 暴露模块级函数，使用 `tsx.RegisterStatics` 将静态函数挂载到已注册的组件上：
 
 ```go
 tsx.RegisterFunctions("app/native", map[string]any{
@@ -67,20 +66,20 @@ tsx.RegisterFunctions("app/native", map[string]any{
 ```
 
 ```tsx
-import { greet, fetchItem } from "app/native";
+import { fetchItem, greet } from "app/native";
 
 const message = greet("World");
 const item = await fetchItem("42");
 ```
 
-- 第一个参数为 `context.Context` 的函数会在独立 goroutine 上异步执行，并在 TSX 中返回 `Promise`；应用退出时 context 自动取消。
+- 首个参数为 `context.Context` 的函数会异步执行：在独立 goroutine 中运行，向 TSX 返回 `Promise`，并在应用退出时取消。
 - 不带前置 `context.Context` 的函数在 JS 调用期间同步执行。
-- 前置 `*core.Scope` 参数会自动接收该 bundle 的作用域。
-- 末尾返回非 nil `error`（或发生 panic）会同步抛出 `Error` 或拒绝返回的 Promise。
+- 前置 `*core.Scope` 参数会自动接收当前包的作用域。
+- 末尾返回非 nil `error`（或发生 panic）时，同步函数直接抛出 `Error`，异步函数拒绝返回的 `Promise`。
 
 ## 注册 Go 类
 
-使用 `tsx.RegisterClass[T]` 将 Go 结构体指针 `*T` 暴露为可在 TSX 中用 `new` 实例化的类：
+使用 `tsx.RegisterClass[T]` 将 Go 结构体指针 `*T` 暴露为可用 `new` 构造的类：
 
 ```go
 tsx.RegisterClass[Counter]("app/native", "Counter", tsx.Class[Counter]{
@@ -90,11 +89,19 @@ tsx.RegisterClass[Counter]("app/native", "Counter", tsx.Class[Counter]{
 })
 ```
 
+```tsx
+import { Counter } from "app/native";
+
+const counter = new Counter();
+console.log(counter.value);
+counter.dispose();
+```
+
 - `*T` 的导出方法映射为小驼峰实例方法。
-- `Getters` 中列出的方法映射为只读属性，若存在对应的 `SetX` 则作为 setter。
-- 调用 `dispose()`（或配合 `using` 使用 `[Symbol.dispose]`）释放实例，若 `T` 实现了 `Close()` 则一并调用；释放后再调用方法会抛错。
+- `Getters` 中列出的方法映射为只读属性；若存在对应的 `SetX` 方法，则自动配对为 setter。
+- 调用 `dispose()`（或借助 `[Symbol.dispose]` 使用 `using`）释放实例，若 `T` 实现了 `Close()` 也会一并调用；释放后再调用方法会抛出异常。
 
-## 类型生成与二进制体积
+## 生成的类型与二进制体积
 
-- **自动生成类型。** `go tool nsgo dev` 和 `go tool nsgo check` 会扫描应用注册的模块，把 TypeScript 声明输出到 `.nsgo/types`（异步函数和类方法自动标注 `Promise<T>`）。
-- **二进制体积。** 注册 Go 组件和类需要在运行时通过反射查找导出的字段和方法，这会阻止 Go 链接器裁剪整个二进制中未调用的导出方法。因此链接 `tsx` 会让去除调试信息的桌面二进制增加约 20 MB，应用链接的包越多，增加得越多。
+- **自动补全类型。** `go tool nsgo dev` 与 `go tool nsgo check` 会检查已注册的模块，并将 TypeScript 声明输出到 `.nsgo/types`（异步函数与类方法自动标注 `Promise<T>`）。
+- **二进制体积。** 注册 Go 组件和类依赖运行时反射查找导出字段与方法，这会阻止 Go 链接器裁剪整个程序里未使用的导出方法，使裁剪后的桌面二进制增加约 20 MB（随链接包增多而增大）。

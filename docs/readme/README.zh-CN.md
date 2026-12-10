@@ -1,19 +1,26 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/banner/zh-dark.webp">
-    <img src=".github/banner/zh-light.webp" alt="NSGo TSX：用 TSX 编写 NSGo 应用，原生视图，无需 Node" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="../../.github/banner/zh-dark.webp">
+    <img src="../../.github/banner/zh-light.webp" alt="NSGo TSX：用 TSX 编写 NSGo 应用，原生视图，无需 Node" width="100%">
   </picture>
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> |
+  <a href="../../README.md">English</a> |
   <strong>简体中文</strong>
 </p>
 
 <p align="center">
   <a href="https://github.com/nsgo-dev/nsgo-tsx/releases/latest"><img alt="版本" src="https://img.shields.io/github/v/release/nsgo-dev/nsgo-tsx"></a>
   <a href="https://pkg.go.dev/github.com/nsgo-dev/nsgo-tsx"><img alt="Go 文档" src="https://pkg.go.dev/badge/github.com/nsgo-dev/nsgo-tsx.svg"></a>
-  <a href="LICENSE"><img alt="许可证" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
+  <a href="../../LICENSE"><img alt="许可证" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/oneo-me"><img alt="GitHub" src="https://img.shields.io/badge/GitHub-oneo--me-181717?logo=github&logoColor=white"></a>
+  <a href="https://oneo.me"><img alt="博客" src="https://img.shields.io/badge/%E5%8D%9A%E5%AE%A2-oneo.me-0969da"></a>
+  <a href="https://x.com/oneo666"><img alt="X" src="https://img.shields.io/badge/X-%40oneo666-000000?logo=x&logoColor=white"></a>
+  <a href="https://github.com/sponsors/oneo-me"><img alt="GitHub 赞助" src="https://img.shields.io/badge/GitHub%20%E8%B5%9E%E5%8A%A9-ea4aaa?logo=githubsponsors&logoColor=white"></a>
   <a href="https://t.me/nsgo_dev"><img alt="Telegram" src="https://img.shields.io/badge/Telegram-%40nsgo__dev-26a5e4?logo=telegram&logoColor=white"></a>
 </p>
 
@@ -77,13 +84,13 @@ function App() {
 mount(App);
 ```
 
-`go tool nsgo dev` 运行它，保存 TSX 文件后就地重新加载；`go tool nsgo check` 做类型检查，`go tool nsgo test` 运行 `*.test.tsx` 文件。[`examples/`](examples) 里有一个任务应用、用 TSX 写的 NSGo 组件库，以及一个安装签名包的应用。
+`go tool nsgo dev` 运行它，保存 TSX 文件后就地重新加载；`go tool nsgo check` 做类型检查，`go tool nsgo test` 运行 `*.test.tsx` 文件。[`examples/`](../../examples) 里有一个任务应用、用 TSX 写的 NSGo 组件库，以及一个安装签名包的应用。
 
 ## 文档
 
-- [文档](docs/public/zh/index.md)：快速开始、插件配置、组件、在 TSX 中使用 Go、测试、签名包、沙盒与 OTA 更新（[English](docs/public/en/index.md)）。
+- [文档](../../docs/public/zh/index.md)：快速开始、插件配置、组件、在 TSX 中使用 Go、测试、签名包、沙盒与 OTA 更新（[English](../../docs/public/en/index.md)）。
 - TSX 与 Go 应用共通的内容（布局、样式、构建和发布）见 [NSGo 的指南](https://github.com/nsgo-dev/nsgo/tree/main/docs/public/zh)。
-- TSX 的工作原理见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+- TSX 的工作原理见 [ARCHITECTURE.md](../../ARCHITECTURE.md)。
 
 ## 开发
 
@@ -95,10 +102,10 @@ go tool nsgo test
 go tool nsgo test -target web ./pkg/tsx   # 还有 ./internal/js 和 ./pkg/nsgopkg，每次一个目录
 ```
 
-示例的 TSX 要在示例自己的目录里检查和测试（`cd examples/tasks && go tool nsgo test`）。改代码前先读 [ARCHITECTURE.md](ARCHITECTURE.md)，协作方式见 [AGENTS.md](AGENTS.md)。问题和建议请提到 [issues](https://github.com/nsgo-dev/nsgo-tsx/issues)。
+示例的 TSX 要在示例自己的目录里检查和测试（`cd examples/tasks && go tool nsgo test`）。改代码前先读 [ARCHITECTURE.md](../../ARCHITECTURE.md)，协作方式见 [AGENTS.md](../../AGENTS.md)。问题和建议请提到 [issues](https://github.com/nsgo-dev/nsgo-tsx/issues)。
 
 ## 许可证
 
-采用 [Apache License 2.0](LICENSE) 许可。NSGo TSX 移植自 NSH 的 TSX 运行时，移植应有的署名记录在 [NOTICE](NOTICE) 中。
+采用 [Apache License 2.0](../../LICENSE) 许可。NSGo TSX 移植自 NSH 的 TSX 运行时，移植应有的署名记录在 [NOTICE](../../NOTICE) 中。
 
 除非你明确声明，否则你有意提交并被纳入 NSGo TSX 的任何贡献（按 Apache-2.0 许可证的定义），都按 Apache-2.0 许可，不附加任何其他条款或条件。

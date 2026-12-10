@@ -1,17 +1,15 @@
 ---
 title: 快速开始
-description: 从模板创建 TSX 应用，或将 TSX 插件添加到已有的 NSGo 应用。
+description: 从模板创建第一个 TSX 应用、修改界面并运行测试，或在已有 NSGo 应用中启用 TSX。
 group: 快速开始
 order: 10
 ---
 
-## 环境要求
+三条命令即可创建并运行一个 TSX 应用。只需安装 Go（Apple 平台另需 Xcode），不需要 Node 或 npm。先按 [NSGo 快速开始指南](https://nsgo.dev/zh/docs/getting-started/)安装 `nsgo` CLI（v0.5.0 之后的版本或 nightly）。
 
-需要 Go；构建 Apple 平台时还需要 Xcode。不需要安装 Node 或 npm。请按 [NSGo 快速开始指南](https://nsgo.dev/zh/docs/getting-started/)安装 `nsgo` CLI（v0.5.0 之后的版本或 nightly）。
+## 创建第一个应用
 
-## 从模板创建
-
-`nsgo init` 会创建一个开箱即用的项目，并在 `go.mod` 中把 `nsgo` 和 TSX 插件钉为 Go 工具：
+`nsgo init` 会生成项目并在 `go.mod` 中同时固定 `nsgo` 与 TSX 插件工具：
 
 ```sh
 nsgo init -template github.com/nsgo-dev/nsgo-tsx#tsx myapp
@@ -19,19 +17,49 @@ cd myapp
 go tool nsgo dev
 ```
 
-可用模板：
+窗口会打开一个计数器按钮。保持 `go tool nsgo dev` 运行，直接编辑并保存 `App.tsx`，界面会就地热重载，无需重新编译 Go。
 
-| 模板 | 创建内容 |
+### 选择模板
+
+| 模板 | 适用场景 |
 | --- | --- |
-| `#tsx` | 带热重载和 `*.test.tsx` 测试的基础 TSX 应用 |
-| `#mixed` | TSX 导入应用自身 Go 组件、函数和类的混合应用 |
-| `#notes` | 基于导航栈的离线笔记应用，笔记保存在设备上 |
-| `#server-todolist` | 自带 gin、GORM 和 Postgres 服务端的 TSX 待办应用（`-services=false` 在进程内使用 SQLite） |
-| `#plugin` | 声明 `capabilities` 与 `limits: default` 的独立签名 TSX 插件包 |
+| `#tsx` | 带热重载和 `*.test.tsx` 测试的精简起步应用 |
+| `#mixed` | 在 TSX 中混合使用 Go 组件、函数与类 |
+| `#notes` | 带导航栈和本地 `Storage` 存储的离线笔记应用 |
+| `#server-todolist` | 自带 gin、GORM 与 Postgres 后端的待办应用（`-services=false` 改用 SQLite） |
+| `#plugin` | 声明了 `capabilities` 与 `limits: default` 的独立签名 TSX 插件包 |
 
-仓库中的 [`examples/tasks`](../../../examples/tasks)、[`examples/gallery`](../../../examples/gallery) 和 [`examples/plugins`](../../../examples/plugins) 提供了完整的应用与插件宿主示例。
+完整示例见 [`examples/tasks`](../../../examples/tasks)、[`examples/gallery`](../../../examples/gallery) 与 [`examples/plugins`](../../../examples/plugins)。
 
-## 添加到已有的 NSGo 应用
+## 修改界面并运行测试
+
+打开 `App.tsx`，在按钮旁边添加一个重置按钮：
+
+```tsx
+<View
+  role="button"
+  accessibilityLabel="Reset"
+  onPress={() => count.set(0)}
+  class="self-start rounded-lg bg-zinc-200 px-4 py-2 active:opacity-80"
+>
+  <Text>Reset</Text>
+</View>
+```
+
+保存文件即可看到窗口实时更新。接着在 `myapp` 目录中执行类型检查与测试：
+
+```sh
+go tool nsgo check
+go tool nsgo test
+```
+
+- `go tool nsgo check` 生成 `.nsgo/types` 并对 TSX 做类型检查。
+- `go tool nsgo test` 无头运行 Go 测试和 `*.test.tsx` 测试套件。
+- `go tool nsgo build` 提前编译 TSX，产出不含编译器的发布包。
+
+直接运行 `go run` 或 `go test` 也可以工作，它们会在应用启动时即时编译嵌入的 TSX。
+
+## 在已有 NSGo 应用中启用 TSX
 
 1. 将 TSX 插件工具添加到 `go.mod`：
 
@@ -46,7 +74,7 @@ plugins:
   github.com/nsgo-dev/nsgo-tsx/cmd/nsgo-tsx:
 ```
 
-3. 嵌入 TSX 源码并把入口传给 `compiler.App`：
+3. 嵌入 TSX 源文件并将入口传给 `compiler.App`：
 
 ```go
 package main
@@ -66,22 +94,9 @@ var Root = compiler.App(src, "App.tsx")
 func main() { nsgo.Run(Root) }
 ```
 
-## 开发、检查与测试
+## 配置编辑器补全
 
-在启用了 TSX 插件的 `nsgo.yaml` 所在目录运行命令：
-
-```sh
-go tool nsgo dev    # 运行应用，保存 TSX 文件后无需重编 Go 即就地热重载
-go tool nsgo check  # 生成 .nsgo/types 并对 TSX 做类型检查
-go tool nsgo test   # 运行 Go 测试与 *.test.tsx 测试套件
-go tool nsgo build  # 提前编译 TSX 并构建发布包
-```
-
-启用 TSX 插件后，`nsgo dev` 和 `nsgo build` 会提前编译 TSX，发布的包里不带编译器；直接运行 `go run` 和 `go test` 则在应用启动时编译嵌入的源码。
-
-## 编辑器支持
-
-添加继承 `.nsgo/tsconfig.json` 的 `tsconfig.json`：
+在 `nsgo.yaml` 同级目录下添加 `tsconfig.json`：
 
 ```json
 {
@@ -89,4 +104,4 @@ go tool nsgo build  # 提前编译 TSX 并构建发布包
 }
 ```
 
-`go tool nsgo dev` 和 `go tool nsgo check` 会把 NSGo 内置模块、主题 token、资源导入以及应用注册的 Go 组件、函数和类的 TypeScript 声明写入 `.nsgo/types`。
+运行 `go tool nsgo dev` 或 `go tool nsgo check` 后，插件会在 `.nsgo/types` 中生成内置模块、主题令牌、静态资源以及已注册 Go API 的 TypeScript 类型声明。

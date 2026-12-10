@@ -5,65 +5,68 @@ group: 签名包与 OTA
 order: 45
 ---
 
-所有沙盒限额与权限校验都在 Go 侧强制执行，绝不依赖 JavaScript。Go 代码（宿主应用及其 Go 组件）属于受信任的原生代码，只有 TSX 包运行在沙盒中。
+所有沙盒规则与配额均在 Go 侧强制执行，绝不依赖 JavaScript。宿主 Go 代码及其 Go 组件属于受信任的原生代码；只有 TSX 包运行在沙盒中。
 
-## 收窄权限、模块与存储
+## 配置 `tsx.Sandbox`
 
-在创建 `tsx.View` 或调用 `tsx.Load` 时配置 `tsx.Sandbox`：
+在构造 `tsx.View` 或调用 `tsx.Load` 时传入 `tsx.Sandbox`，收窄包的访问范围：
 
 | 字段 | 作用 |
 | --- | --- |
-| `Grant` | 将包声明的权限收窄为宿主同样允许的子集 |
-| `Limits` | 覆盖 `tsx.DefaultLimits` 的时间预算与资源配额 |
-| `Modules` | 额外放行默认沙盒安全模块之外的导入（如 `"myapp"`、`"nsgo/base.Terminal"`、`"nsgo.setColorScheme"`、`"native:MapView"` 或 `"*"`） |
-| `Host` | 包通过 `host` 模块可达的 `*core.Host` 通道 |
-| `Storage` | 包的独立存储与机密分区名（`tsx.View` / `tsx.Load` 默认使用包的应用 ID） |
-| `DisableStorage` | 禁止所有 `Storage` 读写（每个方法都抛出 `tsx: Storage is disabled for this sandbox`），同时保留已有数据 |
+| `Grant` | 将包声明的权限收窄为宿主同时允许的子集 |
+| `Limits` | 覆盖 `tsx.DefaultLimits` 的超时预算与资源配额 |
+| `Modules` | 在默认沙盒安全模块之外额外放行导入（如 `"myapp"`、`"nsgo/base.Terminal"`、`"nsgo.setColorScheme"`、`"native:MapView"`、`"*"`） |
+| `Host` | 通过包的 `host` 模块暴露的 `*core.Host` 通道 |
+| `Storage` | 隔离的 `Storage` 与 `Secrets` 分区名（默认使用包的应用 ID） |
+| `DisableStorage` | 拒绝所有 `Storage` 读写并抛出 `tsx: Storage is disabled for this sandbox`，同时保留已有数据 |
 
-## 资源配额与调用限额
+## 资源配额与调用预算
 
-当 `Sandbox.Limits` 为 nil 时采用 `tsx.DefaultLimits`。将某项预算或配额设为 `0` 表示不限制（`Limits.Storage` 为 0 表示不限字节数；彻底禁用存储请使用 `DisableStorage`）：
+`Sandbox.Limits` 为 nil 时采用 `tsx.DefaultLimits`。任意数值限额设为 `0` 即关闭该项限制（禁用存储请使用 `DisableStorage`，而非 `Storage: 0`）：
 
 | 字段 | 插件 `limits` 键 | 默认值 | 作用范围 |
 | --- | --- | --- | --- |
-| `Load` | `load` | `10s` | 入口模块加载预算 |
-| `Call` | `call` | `2s` | 原生单段 JS 执行预算（含定时器、Promise 回调与正则） |
-| `CallTotal` | `call-total` | `0` | 单次插件调用或沙盒视图事件的挂钟截止时间（含等待时间） |
-| `Harden` | — | `true` | 删除 `eval`、禁用 `Function` 构造函数、冻结内置原型 |
-| `Nodes` | `nodes` | `200,000` | 最大存活元素数；超出后以 `ERR_NSH_QUOTA_EXCEEDED` 停止 VM |
-| `Timers` | `timers` | `10,000` | 最大等待中的定时器与动画帧数 |
+| `Load` | `load` | `10s` | 入口模块加载执行预算 |
+| `Call` | `call` | `2s` | 原生单次 JS 时间片预算（含定时器、Promise 与正则） |
+| `CallTotal` | `call-total` | `0` | 单次插件调用或视图事件的墙钟截止时间（含等待时间） |
+| `Harden` | — | `true` | 移除 `eval`、禁止 `Function` 构造器并冻结内置对象 |
+| `Nodes` | `nodes` | `200,000` | 最大存活元素数；超限以 `ERR_NSH_QUOTA_EXCEEDED` 终止 VM |
+| `Timers` | `timers` | `10,000` | 最大待执行定时器与动画帧数 |
 | `Requests` | `requests` | `32` | 最大并发 `fetch` 请求数 |
-| `Sounds` | `sounds` | `256` | 最大加载中或打开的 `nsgo/audio` 音效数 |
+| `Sounds` | `sounds` | `256` | 最大加载中或打开的 `nsgo/audio` 音频数 |
 | `Body` | `body` | `64 MiB` | 单次请求或响应体最大字节数 |
-| `Storage` | `storage` | `1 MiB` | 包存储分区最大字节数 |
-| `Memory` | `memory` | `64 MiB` | 原生端超出运行时基线的 JS 保留内存上限 |
+| `Storage` | `storage` | `1 MiB` | 包专属存储分区最大字节数 |
+| `Memory` | `memory` | `64 MiB` | 原生 JS 运行时基线之上的存活内存上限 |
 
-原生引擎的其他防护机制（Web 端使用浏览器自身限制）：
+### 原生引擎安全限制
 
-- **调用栈深度。** JS 调用与嵌套原生内置调用（getter、`toString`/`valueOf`、正则 `exec`、`Reflect.apply`、绑定函数或代理链、以及向 Go 导出值）最多嵌套 **4,096** 层，超出后抛出可捕获的 `RangeError`。
-- **JSON 与数组深度。** `JSON.stringify` 和 `JSON.parse` 超过 **10,000** 层嵌套时抛出可捕获的 `RangeError`；数组遍历内置方法（`join`、`toString`、`toLocaleString`、`flat`）超过调用深度限制时同样抛出 `RangeError`。
-- **内存配额。** 原生包超出 `Limits.Memory` 时，引擎会从包的全局对象和宿主持有的引用出发测量可达内存；仍超出则以 `ERR_NSH_QUOTA_EXCEEDED`（`resource: "memory"`）停止 VM。高分配内置函数（如 `ArrayBuffer`、类型化数组、`Array`、`slice`、`repeat`、`padStart`/`padEnd`）会对照剩余预算检查分配大小。
-- **按调用归属的 Promise。** 在原生平台上，每个 Promise 回调都在注册它的那次 `Plugin.Call` 归属下执行。若 `Limits.Call` 切停某段执行，只有拥有该回调的调用返回一次 `tsx.ErrBudget` 并丢弃其剩余定时器与回调，其他独立调用继续正常运行。
-- **挂钟截止时间。** `Limits.CallTotal` 包含等待时间，并约束调用或视图事件启动的定时器、interval、动画帧、Promise 回调和宿主应答。`Limits.Load` 为零时，入口模块也受 `CallTotal` 约束。使用 `Plugin.CallWithBudget` 获取预算句柄，在截止前通过 `Scope.Post` 调用 `budget.Extend(duration)` 可仅延长该次调用的期限。
+仅针对原生目标（Web 端沿用浏览器自身限制）：
 
-## 宿主生命周期控制与耗时统计
+- **调用栈与 JSON 深度。** JS 及嵌套原生调用上限为 **4,096** 层；`JSON.stringify` / `JSON.parse` 上限为 **10,000** 层。超限均抛出可捕获的 `RangeError`。
+- **内存配额。** 超过 `Limits.Memory` 时会统计可达内存，超出即以 `ERR_NSH_QUOTA_EXCEEDED`（`resource: "memory"`）终止 VM。高分配内置方法会提前按剩余预算校验大小。
+- **按调用隔离预算。** 每条 Promise 回调归属于注册它的 `Plugin.Call`。当 `Limits.Call` 截断时间片时，仅该调用返回 `tsx.ErrBudget`，其他独立调用继续运行。
+- **墙钟截止时间。** `Limits.CallTotal` 约束整个调用或视图事件（包含等待与后续定时器）。使用 `Plugin.CallWithBudget` 并在 `Scope.Post` 中调用 `budget.Extend(duration)`，可为单次等待中的调用延长时间。
 
-- **停止函数插件。** `Plugin.Interrupt` 可从任意 goroutine 停止插件运行时，丢弃待处理定时器并让当前及后续调用失败。`Plugin.Stopped()` 与 `Plugin.Err()` 可从任意 goroutine 读取（正常关闭或作用域释放返回 `tsx.ErrPluginClosed`）。
-- **停止视图。** 设置 `Sandbox.OnViewRuntime` 可在入口模块运行前在引擎 goroutine 上获取 `*tsx.ViewRuntime`。从任意 goroutine 调用 `ViewRuntime.Interrupt` 可停止其工作并保留最后渲染的画面（正常释放返回 `tsx.ErrViewClosed`）。
-- **停止与错误回调。** `Sandbox.OnStop` 会在引擎 goroutine 上为插件或视图报告一次停止原因。`Sandbox.OnError`（仅函数插件）接收等待中的 `Plugin.Call` 之外，定时器、动画帧、`queueMicrotask` 和 `reportError` 的未捕获错误（含原生 `tsx.ErrBudget`）；普通回调错误不会停止插件，由宿主决定是否熔断中断。
-- **执行耗时统计。** `Plugin.JSTime` 与 `ViewRuntime.JSTime` 报告原生运行时累计执行 JS 的时长（不含等待与同步 Go 函数）。`ViewRuntime.EngineTime` 还计入同步 Go 调用以及视图所属的响应式计算、挂载、提交与布局工作。两者均可从任意 goroutine 读取。在 Web 上，NSGo 之外的浏览器 JS 执行无法测量或抢占，计数器返回不可用，`Interrupt` 会在宿主重获控制后停止后续 NSGo 回调。
+## 停止、观测与计时
+
+宿主可随时中断失控的包、捕获后台错误并统计执行耗时：
+
+- **停止函数插件。** 可在任意 goroutine 调用 `Plugin.Interrupt` 终止执行、清理定时器并让当前及后续调用失败。`Plugin.Stopped()` 与 `Plugin.Err()` 均并发安全（正常关闭返回 `tsx.ErrPluginClosed`）。
+- **停止视图。** 通过 `Sandbox.OnViewRuntime` 在入口执行前获取 `*tsx.ViewRuntime`。在任意 goroutine 调用 `ViewRuntime.Interrupt` 会停止后续工作并保留最后一帧画面（正常销毁返回 `tsx.ErrViewClosed`）。
+- **观测停止与错误。** `Sandbox.OnStop` 在引擎 goroutine 上报告一次终止原因。`Sandbox.OnError`（函数插件）接收 `Plugin.Call` 之外未捕获的定时器、微任务与 `reportError` 错误，且不会自动停掉插件，由宿主决定是否中断。
+- **统计 CPU 耗时。** `Plugin.JSTime` 与 `ViewRuntime.JSTime` 统计累计原生 JS 耗时；`ViewRuntime.EngineTime` 还包含同步 Go 调用及该视图的响应式、挂载与布局耗时。二者均并发安全（Web 端不可用，`Interrupt` 在宿主夺回控制权后丢弃后续 NSGo 回调）。
 
 ## 视图与焦点隔离
 
-沙盒中的 `tsx.View` 渲染在自己的裁剪容器内：
+沙盒中的 `tsx.View` 渲染在独立裁剪容器内：
 
-- 它填满且不超出父视图分配的空间，并裁剪所有内容（包括菜单、弹出框与提示）。放在滚动视图中时，若需按内容高度展开，请用普通视图包裹它。
-- 快捷键、返回处理器与导航栈仅在键盘焦点位于沙盒视图内时生效。
-- 程序化焦点操作（`focus()`、`autoFocus`、`Keyboard.dismiss`、`setAccessibilityFocus`）以及平台弹窗、警告框、上下文菜单与读屏播报，仅在焦点已位于视图内或响应用户在视图内的按压时才生效。即使包不移除自己的对话框，返回操作也会关闭它。
+- 视图填满父容器分配的空间并裁剪所有溢出内容（含菜单、浮层与 Toast）。放入滚动容器时，请外包一层视图以按内容撑开高度。
+- 键盘快捷键、返回键处理器与导航栈仅在键盘焦点位于该视图内时生效。
+- 编程式焦点变更（`focus()`、`autoFocus`、`Keyboard.dismiss`、`setAccessibilityFocus`）以及弹窗、警告框、右键菜单和无障碍播报，仅在焦点已在视图内或响应视图内用户点击时生效。按返回键始终会关闭包打开的弹窗。
 
 ## Web 隔离
 
-在 Web 上，`tsx.View`、`tsx.Load` 以及设置了 `Capabilities`、`Grant` 或 `DisableStorage` 的 `tsx.Sandboxed` 会运行在带严格 `Content-Security-Policy`（`connect-src 'none'`）的不透明源 `<iframe sandbox="allow-scripts">` 中，并通过私有 `MessagePort` 与 Go 通信。包代码无法访问页面的 `XMLHttpRequest`、`WebSocket`、剪贴板、`localStorage`、Cookie、信任库或宿主 `window`。
+在 Web 端，`tsx.View`、`tsx.Load` 以及带有 `Capabilities`、`Grant` 或 `DisableStorage` 的 `tsx.Sandboxed` 运行在独立不透明源的 `<iframe sandbox="allow-scripts">` 中，启用 `Content-Security-Policy: connect-src 'none'`，并通过私有 `MessagePort` 与 Go 通信。包代码无法访问主页面的 `XMLHttpRequest`、`WebSocket`、剪贴板、`localStorage`、Cookie、信任库或 `window`。
 
-- 在没有 DOM iframe 的 JS 宿主上，沙盒执行会以 `tsx.ErrUnisolated` 拒绝。
-- 仅在有意让受信任的包直接运行在页面同源上下文中时才设置 `Sandbox.WebUnisolated: true`；它不会恢复被禁用的 NSGo `Storage`，也不会保护页面自身的存储。
+- 在没有 DOM iframe 的 JS 宿主环境中，沙盒执行会返回 `tsx.ErrUnisolated`。
+- 仅在明确运行受信任包时才设置 `Sandbox.WebUnisolated: true` 使其运行在页面同源中；该选项不会恢复被禁用的 NSGo `Storage`，也不会保护主页面存储。

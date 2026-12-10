@@ -70,7 +70,9 @@ Every event passes one object, as NSH's do (`api-naming.md` (Payloads)). `tsx.Ev
 
 A component's host props, NSH's `ComponentHostProps`, are its fields: `class`, `style`, `testID`, and `onLayout` and `tooltip` on each component whose root is a view of its own, which take a `core.View`'s. `ResizablePanel` is a part: its call is a value its group collects from its children. The navigation (`createNavStack`, `NavStack`, `NavPage`, on `base.Nav`), `Dialog`, `AlertDialog`, `ToastManager` and `ToastStack` are written out.
 
-`TextView`, `Editor`, `DiffView`, `RichEditor` and `Terminal` link packages other apps should not, so `pkg/textview`, `pkg/editor`, `pkg/diff`, `pkg/richeditor` and `pkg/terminal` register them for an app that imports them; `Terminal` starts its session from its props (`command`, `conn`, `cursor`), a change of them starting another, while its view's (`theme`, `fontSize`, the key bar's) follow, and its ref copies, pastes and reads the title and directory; `pkg/richeditor` adds the rich editor's sessions, commands and extensions ([rich editor](https://github.com/nsgo-dev/nsgo/blob/main/docs/architecture/richeditor.md#tsx)), and `pkg/ui/richeditor` its styled form in `nsgo/ui`.
+`TextView`, `Editor`, `DiffView`, `RichEditor` and `Terminal` link packages other apps should not, so `pkg/textview`, `pkg/editor`, `pkg/diff`, `pkg/richeditor` and `pkg/terminal` register them only for apps that import them.
+
+`Terminal` starts its session from its session props (`command`, `conn`, `cursor`), restarting on changes while view props follow, and exposes clipboard, title and directory methods on its ref. `pkg/richeditor` adds rich-editor sessions, commands and extensions ([rich editor](https://github.com/nsgo-dev/nsgo/blob/main/docs/architecture/richeditor.md#tsx)), and `pkg/ui/richeditor` registers its styled form in `nsgo/ui`.
 
 ### Styled components
 
