@@ -30,7 +30,7 @@ Run `go tool nsgo check` and `go tool nsgo test` from the repository root, never
 - Avoid secondary labels and descriptions that restate a heading or value; let the layout explain.
 - Write only what code and comments cannot show: purpose, boundaries and reasons, not names, fields, defaults or step-by-step behavior.
 - Keep each document within its budget (16 KiB for a README or a subject, 12 KiB for `ARCHITECTURE.md`, 4 KiB for this file); check size after editing and trim when over.
-- Keep `docs/<lang>/`, the guides for app authors, current with the code; `en/` and `zh/` mirror each other, and the other languages follow them.
+- Keep `docs/public/<lang>/`, the guides for app authors, current with the code; `en/` and `zh/` mirror each other, and the other languages follow them.
 - Record user-visible outcomes as one-clause bullets crediting PR authors (`(#12 by @alice)`) in a kebab-case fragment under [`changelog.d/`](changelog.d/README.md) with Keep a Changelog `###` headings, never in `CHANGELOG.md`.
 - At release time, integrate `changelog.d/` into `CHANGELOG.md`, and remove the published section once its GitHub Release is live.
 - Track planned work and gaps in GitHub Issues, never a roadmap file.

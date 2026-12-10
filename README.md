@@ -81,7 +81,7 @@ mount(App);
 
 ## Documentation
 
-- [TSX apps](docs/en/tsx.md): components, Go from TSX, signed packages, tests, in [other languages](docs) too.
+- [Documentation](docs/public/en/index.md): getting started, plugin config, components, Go from TSX, testing, signed packages, sandbox and OTA updates ([简体中文](docs/public/zh/index.md)).
 - [NSGo's guides](https://github.com/nsgo-dev/nsgo/tree/main/docs/public/en) for everything TSX shares with Go apps: layout, styles, building and publishing.
 - [ARCHITECTURE.md](ARCHITECTURE.md) for how TSX works.
 

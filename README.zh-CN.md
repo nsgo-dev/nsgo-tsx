@@ -81,7 +81,7 @@ mount(App);
 
 ## 文档
 
-- [TSX 应用](docs/zh/tsx.md)：组件、从 TSX 调用 Go、签名包和测试，也有[其他语言](docs)的版本。
+- [文档](docs/public/zh/index.md)：快速开始、插件配置、组件、在 TSX 中使用 Go、测试、签名包、沙盒与 OTA 更新（[English](docs/public/en/index.md)）。
 - TSX 与 Go 应用共通的内容（布局、样式、构建和发布）见 [NSGo 的指南](https://github.com/nsgo-dev/nsgo/tree/main/docs/public/zh)。
 - TSX 的工作原理见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
