@@ -2,6 +2,7 @@ package js
 
 import (
 	"errors"
+	"fmt"
 	"runtime"
 	"strings"
 	"testing"
@@ -342,5 +343,25 @@ func TestValuesCrossCallsAndPromiseSettlement(t *testing.T) {
 	}
 	if got := promise.Result(); got == nil || !got.StrictEquals(object) {
 		t.Errorf("the promise result is %v", got)
+	}
+}
+
+func TestDisplay(t *testing.T) {
+	r := newRuntime(t)
+	for _, tc := range []struct{ src, want string }{
+		{"'hi'", "hi"},
+		{"({ a: 1 })", `{"a":1}`},
+		{"[1, 2]", "[1,2]"},
+	} {
+		if got := Display(run(t, r, tc.src)); got != tc.want {
+			t.Errorf("Display(%s) is %q, want %q", tc.src, got, tc.want)
+		}
+	}
+	// A function and an Error have no JSON to show: they read as Go prints them.
+	for _, src := range []string{"(function () {})", "new TypeError('bad')"} {
+		v := run(t, r, src)
+		if got, want := Display(v), fmt.Sprint(v); got != want {
+			t.Errorf("Display(%s) is %q, want %q", src, got, want)
+		}
 	}
 }

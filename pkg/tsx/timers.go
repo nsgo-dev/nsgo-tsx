@@ -1,7 +1,6 @@
 package tsx
 
 import (
-	"fmt"
 	"log"
 	"math"
 	"strings"
@@ -173,7 +172,7 @@ func (r *runtime) installTimers() {
 		_ = console.Set(level, r.function(func(call js.FunctionCall) js.Value {
 			parts := make([]string, len(call.Arguments))
 			for i, a := range call.Arguments {
-				parts[i] = r.display(a)
+				parts[i] = js.Display(a)
 			}
 			log.Printf("js %s: %s", level, strings.Join(parts, " "))
 			return js.Undefined()
@@ -187,15 +186,4 @@ func (r *runtime) installTimers() {
 // between two readings is exact too (a second of frames is 1000).
 func (r *runtime) millis(at time.Time) float64 {
 	return math.Round(float64(at.Sub(r.origin))/float64(time.Millisecond)*1024) / 1024
-}
-
-// display is how console shows a value: strings as they are, objects as
-// JSON where they have one.
-func (r *runtime) display(v js.Value) string {
-	if o, ok := v.(*js.Object); ok && !isFunction(o) && o.ClassName() != "Error" {
-		if b, err := o.MarshalJSON(); err == nil {
-			return string(b)
-		}
-	}
-	return fmt.Sprint(v)
 }

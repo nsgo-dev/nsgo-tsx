@@ -73,6 +73,8 @@
       toMatch: (p) => check(p instanceof RegExp ? p.test(value) : String(value).includes(p), `to match ${show(String(p))}`),
       toHaveLength: (n) => check(value?.length === n, `to have length ${n}`),
       toBeNull: () => check(value === null, "to be null"),
+      toBeUndefined: () => check(value === undefined, "to be undefined"),
+      toBeDefined: () => check(value !== undefined, "to be defined"),
       toBeTruthy: () => check(!!value, "to be truthy"),
       toBeFalsy: () => check(!value, "to be falsy"),
       toBeGreaterThan: (n) => check(value > n, `to be greater than ${n}`),

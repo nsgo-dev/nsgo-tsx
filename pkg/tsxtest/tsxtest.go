@@ -108,6 +108,8 @@ type runner struct {
 	// apps are the apps the tests opened, whose failures outside a step
 	// fail the test running.
 	apps []*appTB
+	// logs are what the test file's console wrote, in order.
+	logs []string
 	// work queues async test steps on engines where promise reactions run on
 	// a later turn (the web), so JS callbacks return promises without blocking
 	// the browser event loop and the test goroutine runs each step in order.
@@ -157,12 +159,18 @@ func (t *appTB) try(step func()) (err error) {
 }
 
 func runFile(t *testing.T, fsys fs.FS, file string) {
+	start(t, fsys, file).runTests(t)
+}
+
+// start runs a test file's bundle with the globals it writes with, and
+// returns the runner its tests run on.
+func start(t *testing.T, fsys fs.FS, file string) *runner {
 	code, err := bundler.Compile(fsys, file)
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := &runner{vm: js.New(), fsys: fsys, dir: path.Dir(file), t: t, notify: make(chan struct{}, 1)}
-	defer r.vm.Close()
+	t.Cleanup(r.vm.Close)
 	r.vm.SetFieldNameMapper(js.UncapFieldNameMapper())
 	install, err := r.vm.RunString(testSource)
 	if err != nil {
@@ -184,14 +192,16 @@ func runFile(t *testing.T, fsys fs.FS, file string) {
 		panic(r.vm.NewTypeError("a test file imports nsgo/test and the app's own files, not %q", name))
 	})
 	console := r.vm.NewObject()
-	_ = console.Set("log", func(call js.FunctionCall) js.Value {
-		parts := make([]string, len(call.Arguments))
-		for i, a := range call.Arguments {
-			parts[i] = a.String()
-		}
-		r.t.Log(strings.Join(parts, " "))
-		return js.Undefined()
-	})
+	for _, level := range []string{"log", "info", "debug", "warn", "error"} {
+		_ = console.Set(level, func(call js.FunctionCall) js.Value {
+			parts := make([]string, len(call.Arguments))
+			for i, a := range call.Arguments {
+				parts[i] = js.Display(a)
+			}
+			r.log(strings.Join(parts, " "))
+			return js.Undefined()
+		})
+	}
 	_ = r.vm.Set("console", console)
 	// The web's base64 functions, which tests write fixtures with.
 	_ = r.vm.Set("atob", func(s string) string {
@@ -214,6 +224,11 @@ func runFile(t *testing.T, fsys fs.FS, file string) {
 	if _, err := r.vm.RunScript(file, code); err != nil {
 		t.Fatal(err)
 	}
+	return r
+}
+
+// runTests runs the tests the file declared, a subtest per test.
+func (r *runner) runTests(t *testing.T) {
 	var tests []struct {
 		Name string
 		Run  bool
@@ -446,6 +461,13 @@ func (r *runner) open(call js.FunctionCall) js.Value {
 		}
 	})
 	return r.vm.ToValue(p)
+}
+
+// log writes what the test file's console wrote to the test's output,
+// and keeps it for a test that checks it.
+func (r *runner) log(line string) {
+	r.logs = append(r.logs, line)
+	r.t.Log(line)
 }
 
 func (r *runner) runStep(f func()) {

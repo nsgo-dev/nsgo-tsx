@@ -222,6 +222,8 @@ export declare class Expectation {
   toMatch(pattern: string | RegExp): void;
   toHaveLength(length: number): void;
   toBeNull(): void;
+  toBeUndefined(): void;
+  toBeDefined(): void;
   toBeTruthy(): void;
   toBeFalsy(): void;
   toBeGreaterThan(n: number): void;
