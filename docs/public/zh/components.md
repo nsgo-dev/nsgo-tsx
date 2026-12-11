@@ -81,6 +81,7 @@ function App() {
 | `nsgo/gamepad` | 游戏手柄（`supported`、`pads`、`state`、`Button`、`Axis`）；沙盒中需 `gamepad` 权限 | 内置 |
 | `nsgo/audio` | 音效播放（`supported`、`loadSound`）；沙盒中需 `audio` 权限 | 内置 |
 | `nsgo/updater` | 应用更新（`checkForUpdate`、`checkInBackground`、`checkDaily`、`status` 等）；沙盒中默认隐藏，需在 `Sandbox.Modules` 中显式放行 | 内置 |
+| `nsgo/i18n` | 应用文案，来自其 `locales/` 文件（`t`、`setLocale`、`language`、`availableLocales`、`addTranslations`）；见[本地化](localization.md) | 内置 |
 | `nsgo/test` | 无头测试（`open`、`test`、`expect`、手动时钟、选择器模拟） | 在 `nsgo test` 中自动启用 |
 
 `nsgo/mobile` 与 `nsgo/desktop` 可在所有平台安全导入；在不适用的平台上，调用为空操作，组件不渲染任何内容。

@@ -81,6 +81,7 @@ function App() {
 | `nsgo/gamepad` | Game controllers (`supported`, `pads`, `state`, `Button`, `Axis`); needs `gamepad` capability in sandboxes | Built in |
 | `nsgo/audio` | Sound playback (`supported`, `loadSound`); needs `audio` capability in sandboxes | Built in |
 | `nsgo/updater` | App updates (`checkForUpdate`, `checkInBackground`, `checkDaily`, `status`, …); withheld from sandboxes unless listed in `Sandbox.Modules` | Built in |
+| `nsgo/i18n` | The app's text from its `locales/` files (`t`, `setLocale`, `language`, `availableLocales`, `addTranslations`); [localization](localization.md) | Built in |
 | `nsgo/test` | Headless testing (`open`, `test`, `expect`, manual clock, pickers) | Enabled in `nsgo test` |
 
 `nsgo/mobile` and `nsgo/desktop` are safe to import on every platform; where they do not apply, calls are no-ops and components render nothing.

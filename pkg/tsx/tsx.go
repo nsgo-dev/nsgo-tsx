@@ -21,6 +21,7 @@ import (
 	"github.com/nsgo-dev/nsgo-tsx/internal/js"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/i18n"
 )
 
 // App returns the app of a bundle, for nsgo.Run and nsgotest.Start: it
@@ -139,6 +140,10 @@ type runtime struct {
 	nodeProto *js.Object
 	// chunk loads a split bundle's chunks (SplitApp).
 	chunk func(key string) (string, error)
+	// text is the app's translations, which t reads and addTranslations
+	// replaces, and catalog their languages, which t matches a locale to.
+	text    *core.Signal[Translations]
+	catalog *i18n.Catalog
 	// committing is set while a commit is asked for after the page's
 	// engine called Go (engine_browser.go).
 	committing bool
@@ -189,6 +194,8 @@ func newRuntime(cx *core.Scope) *runtime {
 	}
 	started.Store(true)
 	r := &runtime{vm: js.New(), cx: cx, modules: map[string]*js.Object{}, warned: map[string]bool{}, origin: cx.Now()}
+	r.text = core.NewSignalFunc(cx, catalogsKey.Use(cx), nil)
+	r.catalog = catalogOf(r.text.GetUntracked())
 	r.root = &node{r: r, kind: kindRegion, elem: core.NewElement(cx, nil)}
 	r.vm.SetFieldNameMapper(js.UncapFieldNameMapper())
 	// Date reads the app's clock, a test's manual one included.

@@ -55,10 +55,11 @@ NSGo TSX 支持与 NSGo 相同的 Go 版本和目标平台，只有小程序与�
 3. [TSX 插件](plugin.md) — 配置主题、Tailwind 扩展、状态栏、热重载与 `nsgo tsx` 命令。
 4. [组件与模块](components.md) — 使用内置模块、`nsgo/ui` 控件、导航栈与平台特性。
 5. [在 TSX 中使用 Go](go-interop.md) — 向 TSX 暴露 Go 组件、同步/异步函数与类。
-6. [测试](testing.md) — 编写无头 `*.test.tsx` 测试、控制手动时钟与模拟选择器。
-7. [签名包](packages.md) — 构建、签名、校验并运行插件视图与函数型插件。
-8. [沙盒与限额](sandbox.md) — 限制权限、配额、超时预算、焦点与 Web iframe 隔离。
-9. [OTA 增量更新](ota.md) — 通过试用启动与自动回滚发布纯 TSX 更新。
+6. [本地化](localization.md) — 用 `locales/` 文件保存应用文案，并通过 `t` 显示。
+7. [测试](testing.md) — 编写无头 `*.test.tsx` 测试、控制手动时钟与模拟选择器。
+8. [签名包](packages.md) — 构建、签名、校验并运行插件视图与函数型插件。
+9. [沙盒与限额](sandbox.md) — 限制权限、配额、超时预算、焦点与 Web iframe 隔离。
+10. [OTA 增量更新](ota.md) — 通过试用启动与自动回滚发布纯 TSX 更新。
 
 ## 哪些内容在 NSGo 主指南中
 

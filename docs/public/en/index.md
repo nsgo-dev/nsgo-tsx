@@ -55,10 +55,11 @@ Each guide builds on the ones before it:
 3. [The TSX plugin](plugin.md) — configure themes, Tailwind extensions, status bar, hot reload and `nsgo tsx` commands.
 4. [Components and modules](components.md) — use built-in modules, `nsgo/ui` controls, navigation stacks and platform features.
 5. [Go from TSX](go-interop.md) — expose Go components, sync/async functions and classes to TSX.
-6. [Testing](testing.md) — write headless `*.test.tsx` tests, control the manual clock and mock pickers.
-7. [Signed packages](packages.md) — build, sign, verify and run downloadable plugin views and function plugins.
-8. [Sandbox and limits](sandbox.md) — restrict capabilities, quotas, time budgets, focus and web iframes.
-9. [OTA updates](ota.md) — ship pure-TSX updates with trial launches and automatic rollback.
+6. [Localization](localization.md) — ship an app's text in `locales/` files and show it with `t`.
+7. [Testing](testing.md) — write headless `*.test.tsx` tests, control the manual clock and mock pickers.
+8. [Signed packages](packages.md) — build, sign, verify and run downloadable plugin views and function plugins.
+9. [Sandbox and limits](sandbox.md) — restrict capabilities, quotas, time budgets, focus and web iframes.
+10. [OTA updates](ota.md) — ship pure-TSX updates with trial launches and automatic rollback.
 
 ## What lives in NSGo's guides
 

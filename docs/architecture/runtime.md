@@ -97,3 +97,6 @@ An icon prop takes a name `ui.Icons` gave or an SVG document. An app lists the L
 - `nsgo/updater` exposes Go's `updater` package (`checkForUpdate`, `checkInBackground`, `checkDaily`, `capability`, `status`, `setAutomaticChecks`, `setAutomaticDownloads`, `setChannel`) on the same platform updaters ([updates](https://github.com/nsgo-dev/nsgo/blob/main/docs/architecture/updates.md)).
 
   Like `nsgo/desktop` and `nsgo/web`, it is withheld from `SandboxModules` by default because update checks, installs, restarts and updater preferences act on the host app; hosts opt a sandbox in through `Sandbox.Modules`.
+- `nsgo/i18n` shows an app's text, which `compiler.App` reads from the `locales/` files beside its entry as rust-i18n has them (`pkg/compiler/locales.go`): `t`, `setLocale`, `language`, `availableLocales` and `addTranslations` (`pkg/tsx/translations.go`). A key a language lacks comes from its CLDR parents, then from English ([localization](../public/en/localization.md#fallbacks)), and the app shows the language of its text that suits its locale best (`i18n.Catalog.Match`).
+
+  It is withheld from sandboxes unless `Sandbox.Modules` names it.
