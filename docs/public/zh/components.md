@@ -71,12 +71,12 @@ function App() {
 | 模块 | 提供内容 | Go 副作用导入 |
 | --- | --- | --- |
 | `nsgo` | 响应式（`signal`、`computed`、`effect`、`batch`、`untracked`、`cleanup`、`resource`、`context`、`ErrorBoundary`、`mount`）、原语（`View`、`Text`、`Image`、`Scroll`、`List`、`Canvas`、`WebView`、`Video`、`Overlay`、`Shader`）、动画、手势、`Storage`、`Secrets`、`Permissions`、`Keyboard`、`Clipboard`、`Picker`、`UrlScheme`、`host` | 内置 |
-| `nsgo/base` | 无样式控件（`Input`、`Dialog`、`List`）、`createNavStack`、`NavStack`、`NavPage`、`AlertDialog`、`ToastManager`、`ToastStack` | 内置（下述会话型组件需按需导入） |
+| `nsgo/base` | 无样式控件（`Input`、`Dialog`、`List`）、`TitleBar`、`createNavStack`、`NavStack`、`NavPage`、`AlertDialog`、`ToastManager`、`ToastStack` | 内置（下述会话型组件需按需导入） |
 | `nsgo/base/plot` | 声明式图表与标记 | 内置 |
 | `nsgo/ui` | 样式化 UI 控件（`Button`、`Input`、`Field`、`Tree`、`Toasts`、`NavHeader` 等） | `_ "github.com/nsgo-dev/nsgo-tsx/pkg/ui"` |
 | `nsgo/ui/chat` | 聊天记录、对话轮次、输入框与 `ConversationState` | `_ "github.com/nsgo-dev/nsgo-tsx/pkg/ui/chat"` |
 | `nsgo/mobile` | 移动端 API 与组件（`BackHandler` 等） | 内置 |
-| `nsgo/desktop` | 桌面端 API（`Window`、`Menu`、`titleBar`、`guide` 等） | 内置 |
+| `nsgo/desktop` | 桌面端 API（`Window`、`currentWindow`、`Menu`、`Tray`、`Application`、`titleBar`、`displays`、`guide` 等） | 内置 |
 | `nsgo/web` | Web 文档 `<Head>` 组件 | 内置 |
 | `nsgo/gamepad` | 游戏手柄（`supported`、`pads`、`state`、`Button`、`Axis`）；沙盒中需 `gamepad` 权限 | 内置 |
 | `nsgo/audio` | 音效播放（`supported`、`loadSound`）；沙盒中需 `audio` 权限 | 内置 |
@@ -100,6 +100,37 @@ function App() {
 
 如需渲染 Mermaid 图表与数学公式，在 Go 宿主中按副作用导入 `github.com/nsgo-dev/nsgo-rich/tsx`，即可向 `nsgo-rich` 模块注册 `Diagram` 与 `Formula`（也可单独导入 `.../diagram/tsx` 或 `.../formula/tsx`）。详见 [NSGo Rich](https://github.com/nsgo-dev/nsgo-rich)。
 
+## 从菜单栏运行并自绘标题栏
+
+桌面端应用可以添加托盘图标、响应应用自身的事件，并绘制自己的标题栏：
+
+```tsx
+import { Application, Tray } from "nsgo/desktop";
+import { TitleBar } from "nsgo/base";
+import icon from "./icon.png";
+
+Tray.set({
+  icon,
+  tooltip: "Nine",
+  menu: [{ label: "Open", onSelect: open }, { label: "Quit", role: "quit" }],
+  onClick: open,
+});
+Application.on("reopen", open);
+
+function Bar() {
+  return (
+    <TitleBar class="h-11 gap-2 bg-white dark:bg-zinc-950">
+      <Text class="font-semibold">Nine</Text>
+    </TitleBar>
+  );
+}
+```
+
+- `Tray.set(options)` 添加图标，之后的调用会跟随新选项，`Tray.set(null)` 将其移除；`icon` 是导入的图片或内联 SVG 文档。
+- `Application.on("reopen", listener)` 在应用运行中再次被打开时调用监听器，并返回停止监听的函数；`Application.quit()` 结束应用。
+- `displays()` 以响应式方式返回各显示器信息，`currentWindow()` 是应用自身的窗口，也是 `Window` 作用的窗口；在另一个窗口的视图中调用时也是如此。
+- `<TitleBar>` 读取它所在窗口的标题栏区域，因此第二个窗口中的标题栏会避开该窗口的窗口控件。
+
 ## 监听应用地址
 
 `nsgo` 中的 `UrlScheme` 用于读取与更新当前应用地址：
@@ -118,6 +149,7 @@ function App() {
 | Web `<Head>` | 从 `nsgo/web` 导入 `<Head title={title()} description="..." />` 动态更新文档元数据；静态 HTML 预览需在部署时预渲染各 URL。 |
 | `<WebView>` 脚本 | 修改 `injectedJavaScriptBeforeContentLoaded` 会在原视图内重新加载；修改 `injectedJavaScript`、`userAgent`、`userAgentSuffix` 或 `mobile` 会重建视图（HarmonyOS 下修改任一脚本都会重建）。 |
 | 音频（`nsgo/audio`） | `sound.play({ volume, rate, pan, loop, muted })` 返回带控制方法、`stop` 和响应式 `ended` 的播放句柄。音频在 `close()` 或视图卸载时释放；沙盒中活跃加载数计入 `Limits.Sounds`（默认 256）。 |
+| 托盘（`nsgo/desktop`） | 自绘图标会随选项实时更新，`title` 仅在 macOS 上显示在图标旁。Linux 需要 StatusNotifier 宿主（GNOME 需安装 AppIndicator 扩展）。 |
 | 传感器（Sensors） | 镜像 Go 的运动与活动接口，时间间隔单位为毫秒。 |
 | 权限（Permissions） | `Permissions`（`status`、`request`、`openSettings`）及 `nsgo/desktop` 的 `guide` 在沙盒中需声明对应的 `capabilities.permissions`；未授权键返回 `"unavailable"` 或 `false`。 |
 | 画布（Canvas） | `ctx.imageSmoothingEnabled = false` 可关闭像素平滑；`drawTintedImage(image, tint, ...args)` 接受与 `drawImage` 相同的坐标参数。 |

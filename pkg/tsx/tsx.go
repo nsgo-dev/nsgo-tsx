@@ -127,6 +127,8 @@ type runtime struct {
 	sliceEnd      time.Time
 	sliceDeadline *deadline
 	continuations continuations
+	// window is Window and currentWindow(), the window the app's view fills.
+	window js.Value
 	// sandbox is a sandboxed runtime's state (Sandbox), nil for the
 	// app's own code.
 	sandbox *sandboxed

@@ -24,6 +24,17 @@ export interface InputProps extends Omit<CommonProps, "ios">, InputHostProps {
 }
 export declare function Input(props: InputProps): YNode;
 
+/** The row an app draws as its window's title bar while the system's is hidden (`Window.setTitleBar("hidden")`): a drag on it moves the window, and its content keeps clear of the window's controls where the bar meets them. */
+export interface TitleBarProps {
+  children?: JSX.Element;
+  ref?: YNode | ((node: YNode) => void);
+  class?: string;
+  classList?: Record<string, boolean | null | undefined>;
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+}
+export declare function TitleBar(props: TitleBarProps): JSX.Element;
+
 export type StatusBarForeground = "auto" | "light" | "dark";
 export interface StatusBar { foreground?: StatusBarForeground; hidden?: boolean; immersive?: boolean; animated?: boolean }
 

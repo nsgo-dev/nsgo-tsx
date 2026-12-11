@@ -71,12 +71,12 @@ function App() {
 | Module | What it provides | Go side-effect import |
 | --- | --- | --- |
 | `nsgo` | Signals (`signal`, `computed`, `effect`, `batch`, `untracked`, `cleanup`, `resource`, `context`, `ErrorBoundary`, `mount`), primitives (`View`, `Text`, `Image`, `Scroll`, `List`, `Canvas`, `WebView`, `Video`, `Overlay`, `Shader`), animations, gestures, `Storage`, `Secrets`, `Permissions`, `Keyboard`, `Clipboard`, `Picker`, `UrlScheme`, `host` | Built in |
-| `nsgo/base` | Unstyled controls (`Input`, `Dialog`, `List`), `createNavStack`, `NavStack`, `NavPage`, `AlertDialog`, `ToastManager`, `ToastStack` | Built in (session components below are opt-in) |
+| `nsgo/base` | Unstyled controls (`Input`, `Dialog`, `List`), `TitleBar`, `createNavStack`, `NavStack`, `NavPage`, `AlertDialog`, `ToastManager`, `ToastStack` | Built in (session components below are opt-in) |
 | `nsgo/base/plot` | Declarative charts and marks | Built in |
 | `nsgo/ui` | Styled UI controls (`Button`, `Input`, `Field`, `Tree`, `Toasts`, `NavHeader`, …) | `_ "github.com/nsgo-dev/nsgo-tsx/pkg/ui"` |
 | `nsgo/ui/chat` | Chat transcript, turns, composer and `ConversationState` | `_ "github.com/nsgo-dev/nsgo-tsx/pkg/ui/chat"` |
 | `nsgo/mobile` | Mobile APIs and components (`BackHandler`, …) | Built in |
-| `nsgo/desktop` | Desktop APIs (`Window`, `Menu`, `titleBar`, `guide`, …) | Built in |
+| `nsgo/desktop` | Desktop APIs (`Window`, `currentWindow`, `Menu`, `Tray`, `Application`, `titleBar`, `displays`, `guide`, …) | Built in |
 | `nsgo/web` | Web document `<Head>` component | Built in |
 | `nsgo/gamepad` | Game controllers (`supported`, `pads`, `state`, `Button`, `Axis`); needs `gamepad` capability in sandboxes | Built in |
 | `nsgo/audio` | Sound playback (`supported`, `loadSound`); needs `audio` capability in sandboxes | Built in |
@@ -100,6 +100,37 @@ Heavyweight components with their own sessions live in separate Go packages so a
 
 For Mermaid diagrams and typeset math, import `github.com/nsgo-dev/nsgo-rich/tsx` for its side effect in Go to add `Diagram` and `Formula` to `nsgo-rich` (or `.../diagram/tsx` / `.../formula/tsx` individually). See [NSGo Rich](https://github.com/nsgo-dev/nsgo-rich).
 
+## Run from the menu bar and draw the title bar
+
+A desktop app adds a tray icon, follows the app's own events and draws its own title bar:
+
+```tsx
+import { Application, Tray } from "nsgo/desktop";
+import { TitleBar } from "nsgo/base";
+import icon from "./icon.png";
+
+Tray.set({
+  icon,
+  tooltip: "Nine",
+  menu: [{ label: "Open", onSelect: open }, { label: "Quit", role: "quit" }],
+  onClick: open,
+});
+Application.on("reopen", open);
+
+function Bar() {
+  return (
+    <TitleBar class="h-11 gap-2 bg-white dark:bg-zinc-950">
+      <Text class="font-semibold">Nine</Text>
+    </TitleBar>
+  );
+}
+```
+
+- `Tray.set(options)` adds the icon, follows a later call and takes it away with `Tray.set(null)`; `icon` is an imported image or an inline SVG document.
+- `Application.on("reopen", listener)` runs the listener when the user opens the app again while it runs, and returns the function that stops it; `Application.quit()` ends the app.
+- `displays()` reports the screens, tracked, and `currentWindow()` is the app's window, which `Window` acts on, also from a view in another window.
+- `<TitleBar>` reads the title bar area of the window it draws in, so a bar in a second window keeps clear of that window's controls.
+
 ## Track application addresses
 
 `UrlScheme` from `nsgo` reads and updates the current application address:
@@ -118,6 +149,7 @@ See [Application addresses](https://nsgo.dev/docs/addresses/) in NSGo's guides f
 | Web `<Head>` | `<Head title={title()} description="..." />` from `nsgo/web` updates the running document; prerender URLs during deployment for static previews. |
 | `<WebView>` scripts | Changing `injectedJavaScriptBeforeContentLoaded` reloads in place; changing `injectedJavaScript`, `userAgent`, `userAgentSuffix` or `mobile` recreates the web view (on HarmonyOS, either script recreates it). |
 | Audio (`nsgo/audio`) | `sound.play({ volume, rate, pan, loop, muted })` returns a handle with setters, `stop` and reactive `ended`. Release sounds with `close()` or view unmount; sandboxes count active loads against `Limits.Sounds` (default 256). |
+| Tray (`nsgo/desktop`) | A drawn icon follows its options live, and `title` shows beside it on macOS only. Linux needs a StatusNotifier host (GNOME needs its AppIndicator extension). |
 | Sensors | `Sensors` mirrors Go's motion and activity methods using millisecond intervals. |
 | Permissions | `Permissions` (`status`, `request`, `openSettings`) and `nsgo/desktop`'s `guide` require matching `capabilities.permissions` in sandboxes; ungranted keys return `"unavailable"` or `false`. |
 | Canvas | `ctx.imageSmoothingEnabled = false` disables smoothing; `drawTintedImage(image, tint, ...args)` accepts `drawImage` coordinates. |

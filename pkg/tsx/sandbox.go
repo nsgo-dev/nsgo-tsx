@@ -382,7 +382,8 @@ func (s *sandboxed) importsExport(module, name string) bool {
 }
 
 // appWide are the exports of NSGo's own modules, and their members, that act on the whole app rather than the view showing them, as Scrollbar.setTheme does: sandboxed bundles get them only as Sandbox.Modules names them. setColorScheme forces every window's appearance, and BackHandler.exitApp leaves the app.
-var appWide = map[string]bool{"nsgo.setColorScheme": true, "nsgo/mobile.BackHandler.exitApp": true}
+var appWide = map[string]bool{"nsgo.setColorScheme": true, "nsgo/mobile.BackHandler.exitApp": true,
+	"nsgo/desktop.Tray": true, "nsgo/desktop.Application": true, "nsgo/desktop.Application.quit": true}
 
 // withholds reports whether the runtime is sandboxed and may not import module's export, or member of one, name, one of appWide that Modules does not name.
 func (r *runtime) withholds(module, name string) bool {

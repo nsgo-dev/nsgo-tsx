@@ -322,6 +322,7 @@ nsgo/base.TextView.parse
 nsgo/base.TextView.parseHtml
 nsgo/base.TextView.plainText
 nsgo/base.TimeField
+nsgo/base.TitleBar
 nsgo/base.Toast
 nsgo/base.ToastManager
 nsgo/base.ToastStack

@@ -30,6 +30,8 @@ func init() {
 		{"canPlaceWindows", func(r *runtime) js.Value {
 			return r.accessor(func() js.Value { return r.vm.ToValue(desktop.CanPlaceWindows(r.cx)) })
 		}},
+		// titleBar and currentWindow read the app's window: JS has no scope of
+		// the window that renders the caller. <TitleBar>, a face, reads its own.
 		{"titleBar", func(r *runtime) js.Value {
 			return r.accessor(func() js.Value {
 				e := desktop.TitleBar(r.cx)
@@ -42,6 +44,23 @@ func init() {
 		}},
 		{"Menu", (*runtime).menuModule},
 		{"Window", (*runtime).windowModule},
+		{"currentWindow", func(r *runtime) js.Value {
+			return r.function(func(js.FunctionCall) js.Value {
+				return r.windowModule()
+			})
+		}},
+		{"Tray", (*runtime).trayModule},
+		{"Application", (*runtime).applicationModule},
+		{"displays", func(r *runtime) js.Value {
+			return r.accessor(func() js.Value {
+				displays := desktop.Monitors(r.cx)
+				out := make([]any, len(displays))
+				for i, d := range displays {
+					out[i] = r.displayValue(d)
+				}
+				return r.vm.NewArray(out...)
+			})
+		}},
 		fn("guide", (*runtime).guidePermission),
 	}
 }
@@ -206,7 +225,11 @@ func (r *runtime) menuModule() js.Value {
 }
 
 func (r *runtime) windowModule() js.Value {
+	if r.window != nil {
+		return r.window
+	}
 	o := r.vm.NewObject()
+	r.window = o
 	set := func(name string, f func(call js.FunctionCall)) {
 		_ = o.Set(name, r.function(func(call js.FunctionCall) js.Value {
 			f(call)

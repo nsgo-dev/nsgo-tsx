@@ -1679,7 +1679,8 @@ func isComponentExport(mod, name string) bool {
 		}
 	case "nsgo/base":
 		switch name {
-		case "Input", "Dialog", "NavStack", "NavPage", "List", "AlertDialog", "ToastManager", "ToastStack", "ResizablePanel":
+		case "Input", "Dialog", "NavStack", "NavPage", "List", "AlertDialog", "ToastManager", "ToastStack", "ResizablePanel",
+			"TitleBar":
 			return true
 		}
 	case "nsgo/mobile":

@@ -14,7 +14,7 @@ TSX began as a Go port of NSH's TypeScript runtime, part by part; it now grows i
 | `nsh-js` `classes.rs`, `nsh-core` `call.rs` | `pkg/tsx/classes.go` | Go classes and functions in TSX, async ones as promises |
 | `nsh-js` `hot.rs`, `chunks.rs` | `pkg/bundler/hot.go`, `split.go` (their runtimes), `pkg/tsx/components.go` | Hot updates; chunks loaded on demand |
 | `nsh-js` `animated.rs`, `touch.rs`, `canvas.rs` | `pkg/tsx`: `animated.go`, `touch.go`, `canvas.go` | Animation, gestures and the responder, Canvas 2D |
-| `nsh-js` `env.rs`, `platform_modules.rs`, `desktop.rs`, `host_channel.rs` | `pkg/tsx`: `env.go`, `platform.go`, `services.go`, `host.go` | The environment, services, `nsgo/mobile`, `nsgo/desktop`, `host` |
+| `nsh-js` `env.rs`, `platform_modules.rs`, `desktop.rs`, `host_channel.rs`, `nsh-base`'s `title_bar.rs` | `pkg/tsx`: `env.go`, `platform.go`, `desktop.go`, `services.go`, `host.go` | The environment, services, `nsgo/mobile`, `nsgo/desktop`, `TitleBar`, `host` |
 | `nsh-js` `web/` | `pkg/websrc/web.js`, `pkg/tsx`: `web.go`, `intl.js`, `intl.go` | Web APIs and `Intl` |
 | `nsh-js` `sandbox.rs`, `nsh-core` `access.rs` | `pkg/tsx/sandbox.go`, NSGo's `core/access.go` | Time budgets, stack depth, hardening, quotas; capabilities |
 | `nsh-js` `declarations.rs` | `pkg/tsx/declarations.go`, `pkg/types/*.d.ts` | `.nsgo/types` |
@@ -103,6 +103,9 @@ Each `js.Runtime` on the web is a realm of its own, a hidden iframe of the page'
 | Development bundles of one chunk per module, patched | The whole hot bundle again, its unchanged modules not run | A bundle compiles in milliseconds; only the modules' code is compared |
 | Web APIs in Rust | Thin JS classes over Go natives (`web.js`) | Little code; only `fetch`, encoding and URLs need the system |
 | `Intl` for every CLDR locale | Numbers, plurals and collation by CLDR; dates in English | `golang.org/x/text` has no date formats |
+| A `TitleBar` that measures where it is in the window again when a container around it moves it without changing its frame in that container, and animates its insets as the controls come into a full-screen bar | It measures from its `OnLayout`, when its own frame changes, and sets the insets at once | NSGo reports a view's layout when its frame in its parent changes, and the bar's own width changes whenever a pane beside it does; a delay to the insets would need a transition on padding |
+| `Tray.set` replacing one icon's options, with title runs, colors and a placement | `Tray.set` making the app's icon once over `desktop.NewTray` and following its title, tooltip, drawing, menu and click; `title` is a plain string beside the icon, which only macOS shows | `desktop.Tray` takes a string title, and a view that draws the icon |
+| `Application.on` with a payload for each event it reports | `on("reopen")` alone | The rest of the app's events are not in `nsgo/desktop` yet |
 | `nsh.json` | `nsgo.yaml` | Configuration is YAML |
 | `nsh check` downloads `tsc` from npm | `go run` builds it | Only Go is assumed |
 | The modules `nsh`, `nsh/*`, `nsh:rt` | `nsgo`, `nsgo/*`, `nsgo:rt` | The product's name |
