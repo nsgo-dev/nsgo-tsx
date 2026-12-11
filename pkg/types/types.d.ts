@@ -218,6 +218,15 @@ export interface Size { width: number; height: number }
 export interface Bounds { origin: Point; size: Size }
 export interface Edges { top: number; right: number; bottom: number; left: number }
 export interface Modifiers { control: boolean; alt: boolean; shift: boolean; platform: boolean }
+/**
+ * A key going down or coming up on a hardware keyboard, in the web's KeyboardEvent spelling.
+ * `key` is KeyboardEvent.key: "k", " ", "Enter", "ArrowLeft", "F5", "Shift". A letter is
+ * uppercased while Shift is held, as the web does; a digit or a sign keeps the character the
+ * key types unshifted, so Shift+1 reports "1" where the web reports "!". On the web, a key NSGo
+ * has no name for comes in lowercase ("printscreen").
+ * `code` is KeyboardEvent.code, empty where the platform does not report it.
+ */
+export interface KeyEvent { key: string; code: string; modifiers: Modifiers; repeat: boolean }
 export interface PressEvent { position: Point; pagePosition: Point; modifiers: Modifiers; clickCount: number }
 export type MouseButton = "left" | "right" | "middle" | "back" | "forward";
 export interface MouseEvent { position: Point; pagePosition: Point; modifiers: Modifiers; pressedButton: MouseButton | null }
@@ -333,6 +342,10 @@ export interface HostProps {
   onAccessibilityAction?: (e: { actionName: string }) => void;
   onFocus?: () => void;
   onBlur?: () => void;
+  /** Keys going down while the focusable view has the keyboard focus; true consumes the key. */
+  onKeyDown?: (e: KeyEvent) => boolean | void;
+  /** Keys coming up at the view that heard them go down, whether or not onKeyDown consumed them. */
+  onKeyUp?: (e: KeyEvent) => void;
 }
 
 export type BackdropMaterial = "ultraThin" | "thin" | "regular" | "thick" | "chrome";

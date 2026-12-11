@@ -182,6 +182,10 @@ func (r *runtime) viewProp(p *core.View, name string, v js.Value) bool {
 		p.OnFocus = r.handler(v)
 	case "onBlur":
 		p.OnBlur = r.handler(v)
+	case "onKeyDown":
+		p.OnKeyDown = r.keyDownHandler(v)
+	case "onKeyUp":
+		p.OnKeyUp = r.keyUpHandler(v)
 	case "onLayout":
 		p.OnLayout = r.layoutHandler(v)
 	case "pan":
@@ -928,12 +932,7 @@ func (r *runtime) pointerEvent(at, page core.Point, mods core.Modifiers) *js.Obj
 	o := r.vm.NewObject()
 	_ = o.Set("position", r.point(at))
 	_ = o.Set("pagePosition", r.point(page))
-	m := r.vm.NewObject()
-	_ = m.Set("control", mods.Control)
-	_ = m.Set("alt", mods.Alt)
-	_ = m.Set("shift", mods.Shift)
-	_ = m.Set("platform", mods.Platform)
-	_ = o.Set("modifiers", m)
+	_ = o.Set("modifiers", r.modifiers(mods))
 	return o
 }
 

@@ -1,6 +1,6 @@
 ---
 title: Writing TSX
-description: Reactive signals, Tailwind styling, control flow, lists, context, async resources and asset imports.
+description: Reactive signals, Tailwind styling, control flow, lists, keyboard focus, context, async resources and asset imports.
 group: Get started
 order: 15
 ---
@@ -102,6 +102,39 @@ function TodoList() {
 - `<If when={value} else={fallback}>` renders its children while `when` is truthy; a function child receives an accessor `() => NonNullable<T>`.
 - `<Each of={items} key={(item) => item.id}>` passes `(item, index)` accessors to its child function — read them as `item()` and `index()`.
 - For long scrolling lists, use `<List>` from `nsgo` (or `nsgo/base`) instead of `<Each>` inside `<Scroll>` so rows are recycled.
+
+## Take keys on the focused view
+
+A view with `focusable` is a Tab stop, and `onKeyDown` hears the keys that go down while it has the keyboard focus. Returning `true` consumes the key, so the keymap, Return and Space do not take it:
+
+```tsx
+import { signal, Text, View } from "nsgo";
+
+function ShortcutRecorder() {
+  const keys = signal("none");
+  return (
+    <View
+      focusable
+      class="p-4"
+      onKeyDown={(e) => {
+        if (e.key === "Tab") return false;
+        keys.set((e.modifiers.platform ? "Mod+" : "") + e.key);
+        return true;
+      }}
+      onKeyUp={(e) => keys.set("released " + e.key)}
+    >
+      <Text>Last key: {keys()}</Text>
+    </View>
+  );
+}
+```
+
+- `e.key` is the key in the web's `KeyboardEvent.key` spelling ("k", " ", "Enter", "ArrowLeft", "F5"), a modifier pressed alone included ("Shift", "Control", "Alt", "Meta"); `e.code` is the physical position as `KeyboardEvent.code` gives it ("KeyW", "ArrowLeft"), empty where the platform does not report it; `e.modifiers` holds the keys held, and `e.repeat` marks a held key's auto-repeat.
+- A letter is uppercased while Shift is held, as the web does; a digit or a sign keeps the character the key types unshifted, so Shift+1 reports `"1"` where the web reports `"!"`. On the web, a key NSGo has no name for comes in lowercase (`"printscreen"`).
+- `onKeyUp` hears a key coming up at the view that heard it go down, whether or not `onKeyDown` consumed it.
+- `modifiers.platform` is Command on Apple platforms and the Windows or Super key elsewhere, which the example shows as `Mod+`.
+- Tab stays unhandled here: consumed, it would keep the focus in the view that records the shortcut.
+- macOS, Windows, Linux, the web and tvOS report it. iPhone, iPad and Android do not, and there a field's `onKeyPress` hears the characters typed.
 
 ## Share state and load async data
 

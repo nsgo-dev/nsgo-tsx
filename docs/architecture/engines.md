@@ -84,6 +84,7 @@ Each `js.Runtime` on the web is a realm of its own, a hidden iframe of the page'
 | NSH | NSGo | Why |
 | --- | --- | --- |
 | QuickJS | moejs | No C and no cgo, on every target |
+| `onKeyDown` and `onKeyUp` return nothing; `captureKeys` consumes a key and the event bubbles to the listening ancestors | `onKeyDown` returns `true` to consume the key, and only the focused view hears it | NSGo's `View.OnKeyDown` hears the focused view alone and consumes by its result |
 | The web's app as ES modules from blob URLs, with the browser's `fetch`, streams and URLs | The bundle as a script, with `web.js`'s APIs over Go's, as on moejs | esbuild already links the app into one script, which then starts as it loads; `asset:` URLs, the test network and `WithFetcher` answer the same on every target |
 | Oxc, `jsx.rs`, rolldown | esbuild and a port of `jsx.rs` on moejs's parser, over CommonJS | Go libraries, no Node; esbuild links the app into one script |
 | `nsh build` writes the bundle | The tool compiles ahead into the package through `-overlay`; `go run` and `go test` compile at start | Plain Go commands keep working; packages ship no compiler |

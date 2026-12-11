@@ -68,6 +68,12 @@ func TestViewPropsSetTheirFields(t *testing.T) {
 		`{windowDrag: true}`:                   func(p *core.View) bool { return p.Desktop.WindowDrag == core.WindowDragOn },
 		`{windowDrag: false}`:                  func(p *core.View) bool { return p.Desktop.WindowDrag == core.WindowDragOff },
 		`{onPanStart: null, onPinchEnd: null}`: func(p *core.View) bool { return true },
+		`{focusable: true, onKeyDown: (e) => e.key === "K" && e.code === "KeyK" && e.repeat && e.modifiers.shift,
+			onKeyUp: (e) => { globalThis.up = e.key }}`: func(p *core.View) bool {
+			p.OnKeyUp(core.KeyEvent{Key: "k", Code: "KeyK", Modifiers: core.Modifiers{Shift: true}})
+			return p.Focusable() && p.OnKeyDown(core.KeyEvent{Key: "k", Code: "KeyK", Repeat: true, Modifiers: core.Modifiers{Shift: true}}) &&
+				!p.OnKeyDown(core.KeyEvent{Key: "k", Code: "KeyK", Repeat: true})
+		},
 	}
 	for src, ok := range cases {
 		t.Run(src, func(t *testing.T) {

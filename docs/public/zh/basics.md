@@ -1,6 +1,6 @@
 ---
 title: 编写 TSX
-description: 响应式信号、Tailwind 样式、条件与列表渲染、上下文、异步资源与静态资源导入。
+description: 响应式信号、Tailwind 样式、条件与列表渲染、键盘焦点、上下文、异步资源与静态资源导入。
 group: 快速开始
 order: 15
 ---
@@ -102,6 +102,39 @@ function TodoList() {
 - `<If when={value} else={fallback}>` 在 `when` 为真时渲染子节点；函数子节点会收到 `() => NonNullable<T>` 访问器。
 - `<Each of={items} key={(item) => item.id}>` 向子函数传入 `(item, index)` 两个访问器，使用时需调用 `item()` 和 `index()`。
 - 长滚动列表请使用 `nsgo`（或 `nsgo/base`）提供的 `<List>`，而不是在 `<Scroll>` 中套 `<Each>`，以获得行复用性能。
+
+## 在获得焦点的视图上接收按键
+
+带 `focusable` 的视图是 Tab 停靠点，拥有键盘焦点时由 `onKeyDown` 收到按下的键。返回 `true` 表示消费该按键，键位映射、Return 与 Space 都不会再收到它：
+
+```tsx
+import { signal, Text, View } from "nsgo";
+
+function ShortcutRecorder() {
+  const keys = signal("none");
+  return (
+    <View
+      focusable
+      class="p-4"
+      onKeyDown={(e) => {
+        if (e.key === "Tab") return false;
+        keys.set((e.modifiers.platform ? "Mod+" : "") + e.key);
+        return true;
+      }}
+      onKeyUp={(e) => keys.set("released " + e.key)}
+    >
+      <Text>Last key: {keys()}</Text>
+    </View>
+  );
+}
+```
+
+- `e.key` 是 Web `KeyboardEvent.key` 形式的键名（"k"、" "、"Enter"、"ArrowLeft"、"F5"），单独按下修饰键也算（"Shift"、"Control"、"Alt"、"Meta"）；`e.code` 是物理位置，与 `KeyboardEvent.code` 相同（"KeyW"、"ArrowLeft"），平台不上报时为空串；`e.modifiers` 表示按住的修饰键，`e.repeat` 标记按住时的自动重复。
+- 与 Web 一致，按住 Shift 时字母为大写；数字与符号沿用按键未按 Shift 时输入的字符，因此 Shift+1 上报 `"1"`，而 Web 上报 `"!"`。在 Web 上，NSGo 没有名称的键以小写形式上报（`"printscreen"`）。
+- `onKeyUp` 收到在按下处听到的那次按键抬起，无论 `onKeyDown` 是否消费了它。
+- `modifiers.platform` 在 Apple 平台上是 Command，其他平台上是 Windows 或 Super 键，示例中显示为 `Mod+`。
+- 这里不消费 Tab：一旦消费，焦点就会留在录制快捷键的视图上。
+- macOS、Windows、Linux、Web 与 tvOS 会上报该事件。iPhone、iPad 与 Android 不上报，这些平台上输入框的 `onKeyPress` 会收到输入的字符。
 
 ## 共享状态与异步数据
 
