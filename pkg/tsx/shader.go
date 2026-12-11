@@ -1,6 +1,7 @@
 package tsx
 
 import (
+	"sync"
 	"time"
 
 	"github.com/nsgo-dev/nsgo-tsx/internal/js"
@@ -21,9 +22,43 @@ func init() {
 	hostFaces["screeneffect"] = screenEffectFace
 	hostFaces["screentransition"] = screenTransitionFace
 	moduleTable["nsgo"] = append(moduleTable["nsgo"],
+		fn("shadersAvailable", (*runtime).shadersAvailable),
 		host("Shader", "shader"), host("ShaderEffect", "shadereffect"), host("ShaderTransition", "shadertransition"),
 		host("ScreenEffect", "screeneffect"), host("ScreenTransition", "screentransition"))
 }
+
+// shadersAvailable tells a view whether this runtime draws shaders, so it
+// draws one only where it shows: what the build compiles now, and false
+// for good once one finds the platform cannot.
+func (r *runtime) shadersAvailable(js.FunctionCall) js.Value {
+	return r.vm.ToValue(r.shaders().Get())
+}
+
+// shaders is this runtime's answer, a signal so an effect reading
+// shadersAvailable() runs again when it turns.
+func (r *runtime) shaders() *core.Signal[bool] {
+	if r.shadersOK == nil {
+		r.shadersOK = core.NewSignal(r.cx, compilesShaders())
+	}
+	return r.shadersOK
+}
+
+// shaderError hears each shader's error: one that says the platform does
+// not draw shaders turns shaders() off for good. NSGo reports every error a
+// shader view gets from the platform as CodeUnavailable.
+func (r *runtime) shaderError(err error) {
+	if core.ErrorCode(err) == core.CodeUnavailable {
+		r.shaders().Set(false)
+	}
+}
+
+// compilesShaders is whether a minimal program compiles: once, as core
+// compiles a source once for the process.
+var compilesShaders = sync.OnceValue(func() bool {
+	const minimal = "fn shade(uv: vec2f) -> vec4f { return vec4f(uv, 0, 1); }"
+	_, err := core.CompileWGSL(minimal)
+	return err == nil
+})
 
 // program compiles a source, or logs why it does not compile and gives
 // nil, which shows no shader.
@@ -121,6 +156,7 @@ func shaderFace(p *props) core.Node {
 	prog := p.r.program(p.str("source"))
 	return core.Shader{
 		Program:      prog,
+		OnError:      p.r.shaderError,
 		UniformsFunc: func() core.Uniforms { return p.r.uniforms(prog, p.get("uniforms")) },
 		PausedFunc:   func() bool { return p.bool("paused") },
 		Class:        p.class(),
@@ -139,6 +175,7 @@ func shaderEffectFace(p *props) core.Node {
 	node, number := p.progress()
 	return core.ShaderEffect{
 		Program:         prog,
+		OnError:         p.r.shaderError,
 		UniformsFunc:    func() core.Uniforms { return p.r.uniforms(prog, p.get("uniforms")) },
 		ProgressNode:    node,
 		ProgressFunc:    number,
@@ -157,6 +194,7 @@ func shaderTransitionFace(p *props) core.Node {
 	prog := p.r.program(p.str("source"))
 	return core.ShaderTransition{
 		Program:         prog,
+		OnError:         p.r.shaderError,
 		NoFallback:      p.str("fallback") == "none",
 		UniformsFunc:    func() core.Uniforms { return p.r.uniforms(prog, p.get("uniforms")) },
 		Value:           p.transitionValue(),
@@ -177,6 +215,7 @@ func screenEffectFace(p *props) core.Node {
 	node, number := p.progress()
 	return core.ScreenEffect{
 		Program:         prog,
+		OnError:         p.r.shaderError,
 		UniformsFunc:    func() core.Uniforms { return p.r.uniforms(prog, p.get("uniforms")) },
 		ProgressNode:    node,
 		ProgressFunc:    number,
@@ -189,6 +228,7 @@ func screenTransitionFace(p *props) core.Node {
 	prog := p.r.program(p.str("source"))
 	return core.ScreenTransition{
 		Program:         prog,
+		OnError:         p.r.shaderError,
 		NoFallback:      p.str("fallback") == "none",
 		UniformsFunc:    func() core.Uniforms { return p.r.uniforms(prog, p.get("uniforms")) },
 		Value:           p.transitionValue(),

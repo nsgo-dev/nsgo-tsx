@@ -64,6 +64,10 @@ export declare function ShaderEffect(props: ShaderEffectProps): YNode;
 export declare function ShaderTransition(props: ShaderTransitionProps): YNode;
 export declare function ScreenEffect(props: ScreenEffectProps): YNode;
 export declare function ScreenTransition(props: ScreenTransitionProps): YNode;
+/** Whether this runtime draws shaders: what the build compiles now, and
+ * false for good once a shader finds the platform cannot, so an effect
+ * reading it runs again then. */
+export declare function shadersAvailable(): boolean;
 export type ImageSize = Size;
 export interface ImageModule {
   getSize(src: string | ImageAsset): Promise<ImageSize>;

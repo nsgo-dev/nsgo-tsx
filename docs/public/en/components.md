@@ -70,7 +70,7 @@ function App() {
 
 | Module | What it provides | Go side-effect import |
 | --- | --- | --- |
-| `nsgo` | Signals (`signal`, `computed`, `effect`, `batch`, `untracked`, `cleanup`, `resource`, `context`, `ErrorBoundary`, `mount`), primitives (`View`, `Text`, `Image`, `Scroll`, `List`, `Canvas`, `WebView`, `Video`, `Overlay`, `Shader`), animations, gestures, `Storage`, `Secrets`, `Permissions`, `Keyboard`, `Clipboard`, `Picker`, `UrlScheme`, `host` | Built in |
+| `nsgo` | Signals (`signal`, `computed`, `effect`, `batch`, `untracked`, `cleanup`, `resource`, `context`, `ErrorBoundary`, `mount`), primitives (`View`, `Text`, `Image`, `Scroll`, `List`, `Canvas`, `WebView`, `Video`, `Overlay`, `Shader`), animations, gestures, `Storage`, `Secrets`, `Permissions`, `Keyboard`, `Clipboard`, `Picker`, `UrlScheme`, `shadersAvailable`, `host` | Built in |
 | `nsgo/base` | Unstyled controls (`Input`, `Dialog`, `List`), `createNavStack`, `NavStack`, `NavPage`, `AlertDialog`, `ToastManager`, `ToastStack` | Built in (session components below are opt-in) |
 | `nsgo/base/plot` | Declarative charts and marks | Built in |
 | `nsgo/ui` | Styled UI controls (`Button`, `Input`, `Field`, `Tree`, `Toasts`, `NavHeader`, …) | `_ "github.com/nsgo-dev/nsgo-tsx/pkg/ui"` |

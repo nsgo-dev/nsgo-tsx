@@ -220,6 +220,7 @@ nsgo.safeArea
 nsgo.safeAreaInsets
 nsgo.screenReaderEnabled
 nsgo.setAccessibilityFocus
+nsgo.shadersAvailable
 nsgo.signal
 nsgo.split
 nsgo.token

@@ -3,6 +3,7 @@ package tsx_test
 import (
 	"testing"
 
+	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
 
@@ -79,4 +80,18 @@ mount(() => <NavStack state={nav}>{(route) =>
 	if stack == nil || stack.ShaderStarts != 1 || stack.Shader.Running {
 		t.Fatalf("no page shader ran: %+v", stack)
 	}
+}
+
+// shadersAvailable answers what this process's compiler does with a
+// program, so a UI draws one where it shows.
+func TestShadersAvailable(t *testing.T) {
+	const minimal = "fn shade(uv: vec2f) -> vec4f { return vec4f(uv, 0, 1); }"
+	_, err := core.CompileWGSL(minimal)
+	want := "true"
+	if err != nil {
+		want = "false"
+	}
+	app := run(t, `import { mount, shadersAvailable, Text } from "nsgo";
+mount(() => <Text>{String(shadersAvailable())}</Text>);`)
+	app.Find("text:" + want)
 }

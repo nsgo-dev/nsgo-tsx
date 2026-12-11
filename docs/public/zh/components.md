@@ -70,7 +70,7 @@ function App() {
 
 | 模块 | 提供内容 | Go 副作用导入 |
 | --- | --- | --- |
-| `nsgo` | 响应式（`signal`、`computed`、`effect`、`batch`、`untracked`、`cleanup`、`resource`、`context`、`ErrorBoundary`、`mount`）、原语（`View`、`Text`、`Image`、`Scroll`、`List`、`Canvas`、`WebView`、`Video`、`Overlay`、`Shader`）、动画、手势、`Storage`、`Secrets`、`Permissions`、`Keyboard`、`Clipboard`、`Picker`、`UrlScheme`、`host` | 内置 |
+| `nsgo` | 响应式（`signal`、`computed`、`effect`、`batch`、`untracked`、`cleanup`、`resource`、`context`、`ErrorBoundary`、`mount`）、原语（`View`、`Text`、`Image`、`Scroll`、`List`、`Canvas`、`WebView`、`Video`、`Overlay`、`Shader`）、动画、手势、`Storage`、`Secrets`、`Permissions`、`Keyboard`、`Clipboard`、`Picker`、`UrlScheme`、`shadersAvailable`、`host` | 内置 |
 | `nsgo/base` | 无样式控件（`Input`、`Dialog`、`List`）、`createNavStack`、`NavStack`、`NavPage`、`AlertDialog`、`ToastManager`、`ToastStack` | 内置（下述会话型组件需按需导入） |
 | `nsgo/base/plot` | 声明式图表与标记 | 内置 |
 | `nsgo/ui` | 样式化 UI 控件（`Button`、`Input`、`Field`、`Tree`、`Toasts`、`NavHeader` 等） | `_ "github.com/nsgo-dev/nsgo-tsx/pkg/ui"` |

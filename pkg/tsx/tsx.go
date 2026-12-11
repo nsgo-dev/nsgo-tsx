@@ -146,6 +146,8 @@ type runtime struct {
 	exportView bool
 	// retainPromiseJobs keeps a native plugin's unstarted work across a budget cut.
 	retainPromiseJobs bool
+	// shadersOK is what shadersAvailable() reads, made on its first read.
+	shadersOK *core.Signal[bool]
 	// isolated holds the opaque-origin iframe bridge when a sandboxed package
 	// runs isolated on the web (GOOS=js).
 	isolated *isolatedBridge
