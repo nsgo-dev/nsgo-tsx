@@ -531,7 +531,8 @@ func (r *runtime) newCoreElement(cx *core.Scope, props core.Node) *core.Element 
 		s.nodes++
 		cx.Cleanup(func() { s.nodes-- })
 	}
-	return core.NewElement(cx, props)
+	// Child adopts into the scope rendering now, so a window's elements land on that window's tree.
+	return core.NewElement(cx.Child(), props)
 }
 
 // within runs one slice of JS. Only the outermost entry arms the slice watchdog, and cut reports whether a deadline handled the interruption.
