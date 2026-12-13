@@ -91,19 +91,19 @@ Set `View.Export` to a component exported by the entry module and pass JSON-enco
 
 ## Run a headless function plugin
 
-When a package exports functions instead of UI, load it with `tsx.Load` and invoke exports with `Plugin.Call`:
+On the engine goroutine, load the verified package once under a view's scope `cx`. Pass JSON arguments and a `done func(result any, err error)` callback to `Plugin.Call`.
 
 ```go
 plugin, err := tsx.Load(cx, p, tsx.Sandbox{Host: channel})
 if err != nil {
 	return err
 }
-defer plugin.Close()
-
-result, err := plugin.Call(ctx, "transform", input)
+plugin.Call("transform", []any{input}, done)
 ```
 
-`tsx.Load` runs synchronously on the caller's goroutine under a `cx` belonging to a view tree (returning `tsx.ErrNoTree` otherwise) and returns any error thrown by the entry module.
+`tsx.Load` runs the entry module synchronously and returns its errors or `tsx.ErrNoTree` if `cx` has no view tree. `Call` delivers the result or error to `done` on the engine goroutine, waiting for any returned promise to settle.
+
+Disposing `cx` closes the plugin. Use `plugin.Close()` on the engine goroutine to stop it early. Closing fails pending calls, so keep the plugin alive until `done` runs. See [the search example](https://github.com/nsgo-dev/nsgo-tsx/blob/main/examples/plugins/main.go).
 
 ## Sign application JSON documents
 

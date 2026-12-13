@@ -91,19 +91,19 @@ trust.Accept(p) // 校验并运行后，更旧的构建号将被拒绝
 
 ## 运行无界面函数插件
 
-当包导出的是函数而非界面时，用 `tsx.Load` 加载并通过 `Plugin.Call` 调用：
+在引擎 goroutine 上，用视图作用域 `cx` 加载一次已验证的包。调用 `Plugin.Call` 时，传入可编码为 JSON 的参数和回调 `done func(result any, err error)`。
 
 ```go
 plugin, err := tsx.Load(cx, p, tsx.Sandbox{Host: channel})
 if err != nil {
 	return err
 }
-defer plugin.Close()
-
-result, err := plugin.Call(ctx, "transform", input)
+plugin.Call("transform", []any{input}, done)
 ```
 
-`tsx.Load` 在调用方 goroutine 上同步执行，要求 `cx` 归属于某个视图树（否则返回 `tsx.ErrNoTree`），并返回入口模块加载时抛出的错误。
+`tsx.Load` 同步执行入口模块并返回其抛出的错误。若 `cx` 不属于视图树，则返回 `tsx.ErrNoTree`。`Call` 会在引擎 goroutine 上将结果或错误交给 `done`。若函数返回 Promise，`Call` 会等它完成后再调用 `done`。
+
+释放 `cx` 会关闭插件。若要提前停用，可在引擎 goroutine 上调用 `plugin.Close()`。关闭插件会使等待中的调用失败，因此要让插件存活到 `done` 执行。参见[搜索示例](https://github.com/nsgo-dev/nsgo-tsx/blob/main/examples/plugins/main.go)。
 
 ## 签发自定义应用 JSON 文档
 
