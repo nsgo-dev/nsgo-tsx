@@ -161,7 +161,7 @@ func checkSigner(key ed25519.PrivateKey, cert *Certificate, app string, at time.
 	if !info.Key.Equal(key.Public()) {
 		return fmt.Errorf("%w: it certifies key %s, not %s", ErrCertificate, KeyID(info.Key), KeyID(key.Public().(ed25519.PublicKey)))
 	}
-	return info.covers(app, at)
+	return info.Covers(app, at)
 }
 
 func assemble(app App, min string, caps json.RawMessage, source, extra []byte, key ed25519.PrivateKey, cert *Certificate, at time.Time) ([]byte, error) {
@@ -247,7 +247,7 @@ func Inspect(data []byte) (*Info, error) {
 	if err != nil {
 		return nil, err
 	}
-	pkg, err := p.contents(data)
+	pkg, _, err := p.contents(data)
 	if err != nil {
 		return nil, err
 	}
@@ -375,22 +375,25 @@ func (p *parsed) files(data []byte) ([]file, error) {
 }
 
 // contents checks the files and reads the package from them.
-func (p *parsed) contents(data []byte) (*Package, error) {
+func (p *parsed) contents(data []byte) (*Package, [sha256.Size]byte, error) {
 	files, err := p.files(data)
 	if err != nil {
-		return nil, err
+		return nil, [sha256.Size]byte{}, err
 	}
 	cert, _ := p.h.Certificate.Info()
 	sum := sha256.Sum256(data)
 	pkg := &Package{
-		App: p.h.App, MinRuntime: p.h.MinRuntime, CreatedAt: time.Unix(p.h.CreatedAt, 0),
-		KeyID: KeyID(cert.Key), Certificate: p.h.Certificate, SHA256: hex.EncodeToString(sum[:]),
-		Ignored: slices.Clone(p.ignored)}
+		Info: Info{
+			App: p.h.App, MinRuntime: p.h.MinRuntime, CreatedAt: time.Unix(p.h.CreatedAt, 0),
+			KeyID: KeyID(cert.Key), Certificate: p.h.Certificate, SHA256: hex.EncodeToString(sum[:]),
+			Ignored: slices.Clone(p.ignored),
+		},
+	}
 	// A package without capabilities is granted none.
 	if len(p.h.Capabilities) > 0 {
 		caps, ignored, err := ParseCapabilities(p.h.Capabilities, false)
 		if err != nil {
-			return nil, err
+			return nil, [sha256.Size]byte{}, err
 		}
 		pkg.Capabilities = caps
 		pkg.Ignored = append(pkg.Ignored, ignored...)
@@ -405,7 +408,7 @@ func (p *parsed) contents(data []byte) (*Package, error) {
 		if f.entry.Kind == sourceKey {
 			sources++
 			if !utf8.Valid(f.data) {
-				return nil, fmt.Errorf("%w: the source is not UTF-8", ErrFormat)
+				return nil, [sha256.Size]byte{}, fmt.Errorf("%w: the source is not UTF-8", ErrFormat)
 			}
 			pkg.source = string(f.data)
 		} else {
@@ -414,51 +417,50 @@ func (p *parsed) contents(data []byte) (*Package, error) {
 		}
 	}
 	if sources != 1 {
-		return nil, fmt.Errorf("%w: %d sources, where a package holds one", ErrFormat, sources)
+		return nil, [sha256.Size]byte{}, fmt.Errorf("%w: %d sources, where a package holds one", ErrFormat, sources)
 	}
 	if extra > 1 {
-		return nil, fmt.Errorf("%w: %d extra metadata entries, where a package holds one", ErrFormat, extra)
+		return nil, [sha256.Size]byte{}, fmt.Errorf("%w: %d extra metadata entries, where a package holds one", ErrFormat, extra)
 	}
-	return pkg, nil
+	return pkg, sum, nil
 }
 
 // open verifies data against roots, short of revoked packages and
 // rollback, which the Trust checks.
-func open(data []byte, roots []ed25519.PublicKey, revokedKeys []string) (*Package, error) {
+func open(data []byte, roots []ed25519.PublicKey, r revoked) (*Package, [sha256.Size]byte, error) {
 	p, err := parse(data)
 	if err != nil {
-		return nil, err
+		return nil, [sha256.Size]byte{}, err
 	}
 	// The certificate first: it says which key may have signed.
-	cert, err := p.h.Certificate.open(roots)
+	cert, err := p.h.Certificate.Verify(roots...)
 	if err != nil {
-		return nil, err
+		return nil, [sha256.Size]byte{}, err
 	}
-	id := KeyID(cert.Key)
-	if slices.Contains(revokedKeys, id) {
-		return nil, fmt.Errorf("%w: release key %s", ErrRevoked, id)
+	if err := r.checkKey(false, cert.Key); err != nil {
+		return nil, [sha256.Size]byte{}, err
 	}
 	if !verify(cert.Key, contextPackage, data[:p.signed], data[p.signed:]) {
-		return nil, ErrSignature
+		return nil, [sha256.Size]byte{}, ErrSignature
 	}
 	// Signed: the header can be believed from here on.
 	unknown, _ := unknownFields(data[prefixLen:p.dataStart], headerFields)
 	for _, f := range p.h.Critical {
 		if slices.Contains(unknown, f) {
-			return nil, fmt.Errorf("%w: it needs %s, which a newer runtime knows", ErrRuntime, f)
+			return nil, [sha256.Size]byte{}, fmt.Errorf("%w: it needs %s, which a newer runtime knows", ErrRuntime, f)
 		}
 	}
 	if err := checkApp(p.h.App); err != nil {
-		return nil, err
+		return nil, [sha256.Size]byte{}, err
 	}
-	if err := cert.covers(p.h.App.ID, time.Unix(p.h.CreatedAt, 0)); err != nil {
-		return nil, err
+	if err := cert.Covers(p.h.App.ID, time.Unix(p.h.CreatedAt, 0)); err != nil {
+		return nil, [sha256.Size]byte{}, err
 	}
 	if _, ok := versionParts(p.h.MinRuntime); !ok {
-		return nil, fmt.Errorf("%w: the minimum runtime %q is not MAJOR.MINOR.PATCH", ErrFormat, p.h.MinRuntime)
+		return nil, [sha256.Size]byte{}, fmt.Errorf("%w: the minimum runtime %q is not MAJOR.MINOR.PATCH", ErrFormat, p.h.MinRuntime)
 	}
 	if !versionAtLeast(RuntimeVersion, p.h.MinRuntime) {
-		return nil, fmt.Errorf("%w: it needs %s, and this is %s", ErrRuntime, p.h.MinRuntime, RuntimeVersion)
+		return nil, [sha256.Size]byte{}, fmt.Errorf("%w: it needs %s, and this is %s", ErrRuntime, p.h.MinRuntime, RuntimeVersion)
 	}
 	return p.contents(data)
 }

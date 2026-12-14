@@ -2,6 +2,8 @@ package nsgopkg
 
 import (
 	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -71,7 +73,7 @@ func (t *Trust) AddRoot(root ed25519.PublicKey) {
 	}
 }
 
-// RequireFreshRevocations has Verify and Accept refuse every package, with ErrExpired, while a trusted root's newest revocation list has passed its NotAfter, or the Trust holds no list of that root at all, until UpdateRevocations takes a current one: a host that requires fresh lists cannot tell a root that never published one from a feed that never arrived, so it requires a list of every root it trusts. Without it, Verify reports the roots whose list expired in Package.ExpiredRevocations, and a root without a list revokes nothing.
+// RequireFreshRevocations has Verify, Accept, CheckKey and CheckDigest refuse with ErrExpired while a trusted root's newest revocation list has passed its NotAfter, or the Trust holds no list of that root at all, until UpdateRevocations takes a current one: a host that requires fresh lists cannot tell a root that never published one from a feed that never arrived, so it requires a list of every root it trusts. Without it, Verify reports the roots whose list expired in Package.ExpiredRevocations, and a root without a list revokes nothing.
 func (t *Trust) RequireFreshRevocations(require bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -82,14 +84,14 @@ func (t *Trust) RequireFreshRevocations(require bool) {
 func (t *Trust) UpdateRevocations(list *Revocations) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	info, err := list.open(t.roots)
+	info, err := list.Verify(t.roots...)
 	if err != nil {
 		return err
 	}
 	signer := list.s.Signer
 	held, had := t.state.Lists[signer]
 	if had {
-		if have, err := held.open(t.roots); err == nil && info.Sequence <= have.Sequence {
+		if have, err := held.Verify(t.roots...); err == nil && info.Sequence <= have.Sequence {
 			return fmt.Errorf("%w: list %d, where the Trust holds %d of root %s", ErrStale, info.Sequence, have.Sequence, signer)
 		}
 	}
@@ -121,7 +123,7 @@ func (t *Trust) revoked() revoked {
 			r.missing = append(r.missing, id)
 			continue
 		}
-		info, err := list.open([]ed25519.PublicKey{root})
+		info, err := list.Verify(root)
 		if err != nil {
 			r.missing = append(r.missing, id)
 			continue
@@ -135,21 +137,78 @@ func (t *Trust) revoked() revoked {
 	return r
 }
 
-// check refuses a package r revokes, and every package while a root's list expired or is missing if fresh ones are required.
-func (r revoked) check(requireFresh bool, p *Package) error {
+func (r revoked) checkFresh(requireFresh bool) error {
 	if requireFresh && len(r.expired) > 0 {
 		return fmt.Errorf("%w: root %s", ErrExpired, r.expired[0])
 	}
 	if requireFresh && len(r.missing) > 0 {
 		return fmt.Errorf("%w: root %s has no revocation list", ErrExpired, r.missing[0])
 	}
-	if slices.Contains(r.keys, p.KeyID) {
-		return fmt.Errorf("%w: release key %s", ErrRevoked, p.KeyID)
+	return nil
+}
+
+func (r revoked) checkKeyID(requireFresh bool, id string) error {
+	if err := r.checkFresh(requireFresh); err != nil {
+		return err
 	}
-	if slices.Contains(r.packages, p.SHA256) {
-		return fmt.Errorf("%w: package %s", ErrRevoked, p.SHA256)
+	if slices.Contains(r.keys, id) {
+		return fmt.Errorf("%w: release key %s", ErrRevoked, id)
 	}
 	return nil
+}
+
+func (r revoked) checkKey(requireFresh bool, key ed25519.PublicKey) error {
+	if len(key) != ed25519.PublicKeySize {
+		return fmt.Errorf("%w: the release key is %d bytes", ErrKey, len(key))
+	}
+	return r.checkKeyID(requireFresh, KeyID(key))
+}
+
+func (r revoked) checkDigestHex(requireFresh bool, sum string) error {
+	if err := r.checkFresh(requireFresh); err != nil {
+		return err
+	}
+	if slices.Contains(r.packages, sum) {
+		return fmt.Errorf("%w: package %s", ErrRevoked, sum)
+	}
+	return nil
+}
+
+func (r revoked) checkDigest(requireFresh bool, digest []byte) error {
+	if len(digest) != sha256.Size {
+		return fmt.Errorf("%w: digest is %d bytes, not %d", ErrFormat, len(digest), sha256.Size)
+	}
+	return r.checkDigestHex(requireFresh, hex.EncodeToString(digest))
+}
+
+// check refuses a package r revokes, and every package while a root's list expired or is missing if fresh ones are required.
+func (r revoked) check(requireFresh bool, p *Package) error {
+	if err := r.checkKeyID(requireFresh, p.KeyID); err != nil {
+		return err
+	}
+	return r.checkDigestHex(requireFresh, p.SHA256)
+}
+
+// CheckKey reports whether the trust store's current revocations cover key, or
+// whether a trusted root's revocation list has expired or is missing while
+// RequireFreshRevocations is set.
+func (t *Trust) CheckKey(key ed25519.PublicKey) error {
+	t.mu.Lock()
+	r := t.revoked()
+	requireFresh := t.requireFresh
+	t.mu.Unlock()
+	return r.checkKey(requireFresh, key)
+}
+
+// CheckDigest reports whether the trust store's current revocations cover a
+// 32-byte SHA-256 content digest, or whether a trusted root's revocation list
+// has expired or is missing while RequireFreshRevocations is set.
+func (t *Trust) CheckDigest(digest []byte) error {
+	t.mu.Lock()
+	r := t.revoked()
+	requireFresh := t.requireFresh
+	t.mu.Unlock()
+	return r.checkDigest(requireFresh, digest)
 }
 
 // Verify checks a package: its certificate's root, its release key and itself not revoked by any trusted root's list, its signature, its certificate covering its app and signing time, its minimum runtime, its files' hashes and its build no older than one accepted before.
@@ -159,11 +218,11 @@ func (t *Trust) Verify(data []byte) (*Package, error) {
 	r := t.revoked()
 	requireFresh := t.requireFresh
 	t.mu.Unlock()
-	p, err := open(data, roots, r.keys)
+	p, sum, err := open(data, roots, r)
 	if err != nil {
 		return nil, err
 	}
-	if err := r.check(requireFresh, p); err != nil {
+	if err := r.checkDigest(requireFresh, sum[:]); err != nil {
 		return nil, err
 	}
 	if accepted, ok := t.AcceptedBuild(p.App.ID); ok && p.App.Build < accepted {

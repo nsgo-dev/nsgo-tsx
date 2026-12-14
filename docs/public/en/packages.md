@@ -110,5 +110,5 @@ Disposing `cx` closes the plugin. Use `plugin.Close()` on the engine goroutine t
 Use `nsgopkg.SignDocument` and `Signed.Open` to sign and verify custom JSON documents (such as a plugin catalog) with `nsgo tsx keygen` keys:
 
 - Give each document kind a versioned `app:` context (such as `app:catalog-v1`) so documents cannot be replayed across types, packages or certificates.
-- `Signed.Open` trusts only the public keys you pass (no certificates or revocations) and rejects unknown JSON fields.
+- `Signed.Open` trusts only the public keys you pass and rejects unknown JSON fields. To use the same root-to-release-key trust model as packages, verify the certificate with `Certificate.Verify`, check its scope with `CertificateInfo.Covers`, and check revocations with `Trust.CheckKey` and `Trust.CheckDigest` (or verify a standalone list with `Revocations.Verify`).
 - Include your own version or expiry field in the body — the envelope carries no timestamp or sequence number.

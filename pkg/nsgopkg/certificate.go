@@ -88,6 +88,9 @@ func (c *Certificate) UnmarshalJSON(data []byte) error {
 // Info is what the certificate says, unchecked: nothing has verified
 // its root's signature.
 func (c *Certificate) Info() (CertificateInfo, error) {
+	if c == nil {
+		return CertificateInfo{}, fmt.Errorf("%w: no certificate", ErrFormat)
+	}
 	var b certificateBody
 	if err := c.s.unchecked(&b); err != nil {
 		return CertificateInfo{}, err
@@ -95,8 +98,11 @@ func (c *Certificate) Info() (CertificateInfo, error) {
 	return b.info(c.s.Signer)
 }
 
-// open is what the certificate says once one of roots verifies it.
-func (c *Certificate) open(roots []ed25519.PublicKey) (CertificateInfo, error) {
+// Verify checks c against roots and returns what it certifies.
+func (c *Certificate) Verify(roots ...ed25519.PublicKey) (CertificateInfo, error) {
+	if c == nil {
+		return CertificateInfo{}, fmt.Errorf("%w: no certificate", ErrFormat)
+	}
 	var b certificateBody
 	if err := c.s.open(contextCertificate, roots, &b); err != nil {
 		return CertificateInfo{}, err
@@ -115,8 +121,8 @@ func (b certificateBody) info(signer string) (CertificateInfo, error) {
 	return CertificateInfo{Key: key, Signer: signer, NotBefore: time.Unix(b.NotBefore, 0), NotAfter: time.Unix(b.NotAfter, 0), Apps: b.Apps}, nil
 }
 
-// covers checks that the certificate lets its key sign app at signedAt.
-func (i CertificateInfo) covers(app string, signedAt time.Time) error {
+// Covers checks that the certificate lets its key sign app at signedAt.
+func (i CertificateInfo) Covers(app string, signedAt time.Time) error {
 	matched := false
 	for _, p := range i.Apps {
 		matched = matched || appMatches(p, app)

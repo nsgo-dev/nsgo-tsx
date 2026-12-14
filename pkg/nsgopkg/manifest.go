@@ -160,7 +160,7 @@ func ParseSigned(data []byte) (Signed, error) {
 // release key, its embedded certificate is verified against roots and checked
 // for m.AppID at m.PublishedAt before verifying the document signature.
 func OpenManifest(data []byte, roots []ed25519.PublicKey) (*Manifest, error) {
-	return openManifest(data, roots, nil, false)
+	return openManifest(data, roots, revoked{}, false)
 }
 
 // VerifyManifest verifies a JSON-encoded signed OTA manifest against the
@@ -172,24 +172,21 @@ func (t *Trust) VerifyManifest(data []byte) (*Manifest, error) {
 	r := t.revoked()
 	requireFresh := t.requireFresh
 	t.mu.Unlock()
-	if requireFresh && len(r.expired) > 0 {
-		return nil, fmt.Errorf("%w: root %s", ErrExpired, r.expired[0])
+	if err := r.checkFresh(requireFresh); err != nil {
+		return nil, err
 	}
-	if requireFresh && len(r.missing) > 0 {
-		return nil, fmt.Errorf("%w: root %s has no revocation list", ErrExpired, r.missing[0])
-	}
-	return openManifest(data, roots, r.keys, true)
+	return openManifest(data, roots, r, true)
 }
 
-func openManifest(data []byte, roots []ed25519.PublicKey, revokedKeys []string, checkRevoked bool) (*Manifest, error) {
+func openManifest(data []byte, roots []ed25519.PublicKey, r revoked, checkRevoked bool) (*Manifest, error) {
 	s, err := ParseSigned(data)
 	if err != nil {
 		return nil, err
 	}
 	var m Manifest
 	directRoot := false
-	for _, r := range roots {
-		if KeyID(r) == s.Signer {
+	for _, root := range roots {
+		if KeyID(root) == s.Signer {
 			directRoot = true
 			break
 		}
@@ -209,7 +206,7 @@ func openManifest(data []byte, roots []ed25519.PublicKey, revokedKeys []string, 
 		if peek.Certificate == nil {
 			return nil, fmt.Errorf("%w: key %s", ErrUntrusted, s.Signer)
 		}
-		cert, err := peek.Certificate.open(roots)
+		cert, err := peek.Certificate.Verify(roots...)
 		if err != nil {
 			return nil, err
 		}
@@ -217,13 +214,15 @@ func openManifest(data []byte, roots []ed25519.PublicKey, revokedKeys []string, 
 		if keyID != s.Signer {
 			return nil, fmt.Errorf("%w: certificate certifies %s, not signer %s", ErrCertificate, keyID, s.Signer)
 		}
-		if checkRevoked && slices.Contains(revokedKeys, keyID) {
-			return nil, fmt.Errorf("%w: release key %s", ErrRevoked, keyID)
+		if checkRevoked {
+			if err := r.checkKey(false, cert.Key); err != nil {
+				return nil, err
+			}
 		}
 		if err := s.Open(ManifestContext, []ed25519.PublicKey{cert.Key}, &m); err != nil {
 			return nil, err
 		}
-		if err := cert.covers(m.AppID, time.Unix(m.PublishedAt, 0)); err != nil {
+		if err := cert.Covers(m.AppID, time.Unix(m.PublishedAt, 0)); err != nil {
 			return nil, err
 		}
 	}

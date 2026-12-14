@@ -84,6 +84,9 @@ func (r *Revocations) UnmarshalJSON(data []byte) error {
 // Info is what the list says, unchecked: nothing has verified its root's
 // signature.
 func (r *Revocations) Info() (RevocationsInfo, error) {
+	if r == nil {
+		return RevocationsInfo{}, fmt.Errorf("%w: no revocation list", ErrFormat)
+	}
 	var b revocationsBody
 	if err := r.s.unchecked(&b); err != nil {
 		return RevocationsInfo{}, err
@@ -91,7 +94,11 @@ func (r *Revocations) Info() (RevocationsInfo, error) {
 	return b.info()
 }
 
-func (r *Revocations) open(roots []ed25519.PublicKey) (RevocationsInfo, error) {
+// Verify checks r against roots and returns what it revokes.
+func (r *Revocations) Verify(roots ...ed25519.PublicKey) (RevocationsInfo, error) {
+	if r == nil {
+		return RevocationsInfo{}, fmt.Errorf("%w: no revocation list", ErrFormat)
+	}
 	var b revocationsBody
 	if err := r.s.open(contextRevocations, roots, &b); err != nil {
 		return RevocationsInfo{}, err

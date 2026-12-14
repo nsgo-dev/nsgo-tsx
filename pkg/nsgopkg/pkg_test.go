@@ -757,3 +757,385 @@ func TestAppMatches(t *testing.T) {
 		t.Error("versions")
 	}
 }
+
+func TestCertificateVerify(t *testing.T) {
+	k := newKeys(t, "com.example.*", "org.other.app")
+	other := newKeys(t)
+	rootPub := k.root.Public().(ed25519.PublicKey)
+	otherPub := other.root.Public().(ed25519.PublicKey)
+	releasePub := k.release.Public().(ed25519.PublicKey)
+
+	info, err := k.cert.Verify(rootPub)
+	if err != nil {
+		t.Fatalf("Verify with signing root: %v", err)
+	}
+	if !info.Key.Equal(releasePub) || info.Signer != KeyID(rootPub) || !slices.Equal(info.Apps, []string{"com.example.*", "org.other.app"}) {
+		t.Fatalf("unexpected CertificateInfo: %+v", info)
+	}
+	// Succeeds when the signing root is one of several trusted roots.
+	if _, err := k.cert.Verify(otherPub, rootPub); err != nil {
+		t.Fatalf("Verify with multiple roots: %v", err)
+	}
+
+	// Nil receiver fails with ErrFormat rather than panicking.
+	var nilCert *Certificate
+	if _, err := nilCert.Verify(rootPub); !errors.Is(err, ErrFormat) {
+		t.Fatalf("nil Verify: got %v, want ErrFormat", err)
+	}
+	if _, err := nilCert.Info(); !errors.Is(err, ErrFormat) {
+		t.Fatalf("nil Info: got %v, want ErrFormat", err)
+	}
+
+	// Empty roots, wrong root, and zero-value certificate fail with ErrUntrusted.
+	if _, err := k.cert.Verify(); !errors.Is(err, ErrUntrusted) {
+		t.Fatalf("empty roots: got %v, want ErrUntrusted", err)
+	}
+	if _, err := k.cert.Verify(otherPub); !errors.Is(err, ErrUntrusted) {
+		t.Fatalf("wrong root: got %v, want ErrUntrusted", err)
+	}
+	if _, err := (&Certificate{}).Verify(rootPub); !errors.Is(err, ErrUntrusted) {
+		t.Fatalf("zero certificate: got %v, want ErrUntrusted", err)
+	}
+
+	// Tampered signature, tampered body, and invalid base64 signature fail with ErrSignature.
+	tamperedSig := *k.cert
+	tamperedSig.s.Signature = "AAAA" + tamperedSig.s.Signature[4:]
+	if _, err := tamperedSig.Verify(rootPub); !errors.Is(err, ErrSignature) {
+		t.Fatalf("tampered signature: got %v, want ErrSignature", err)
+	}
+	badSigBase64 := *k.cert
+	badSigBase64.s.Signature = "!!!not-base64!!!"
+	if _, err := badSigBase64.Verify(rootPub); !errors.Is(err, ErrSignature) {
+		t.Fatalf("invalid base64 signature: got %v, want ErrSignature", err)
+	}
+	tamperedBody := *k.cert
+	tamperedBody.s.Body = "AAAA" + tamperedBody.s.Body[4:]
+	if _, err := tamperedBody.Verify(rootPub); !errors.Is(err, ErrSignature) {
+		t.Fatalf("tampered body: got %v, want ErrSignature", err)
+	}
+	badBodyBase64 := *k.cert
+	badBodyBase64.s.Body = "!!!not-base64!!!"
+	if _, err := badBodyBase64.Verify(rootPub); !errors.Is(err, ErrFormat) {
+		t.Fatalf("invalid base64 body: got %v, want ErrFormat", err)
+	}
+
+	// Short root matching Signer fails with ErrSignature rather than panicking.
+	shortRoot := ed25519.PublicKey{1, 2, 3}
+	forgedSigner := *k.cert
+	forgedSigner.s.Signer = KeyID(shortRoot)
+	if _, err := forgedSigner.Verify(shortRoot); !errors.Is(err, ErrSignature) {
+		t.Fatalf("short root: got %v, want ErrSignature", err)
+	}
+
+	// Unknown JSON field, unsupported format, and bad release key in a root-signed body fail with ErrFormat / ErrKey.
+	badUnknown, err := signBody(k.root, contextCertificate, map[string]any{
+		"format": 1, "key": EncodePublicKey(releasePub), "notBefore": 1, "notAfter": 2, "apps": []string{"*"}, "extra": true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&Certificate{badUnknown}).Verify(rootPub); !errors.Is(err, ErrFormat) {
+		t.Fatalf("unknown field: got %v, want ErrFormat", err)
+	}
+	badFormat, err := signBody(k.root, contextCertificate, certificateBody{
+		Format: 2, Key: EncodePublicKey(releasePub), NotBefore: 1, NotAfter: 2, Apps: []string{"*"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&Certificate{badFormat}).Verify(rootPub); !errors.Is(err, ErrFormat) {
+		t.Fatalf("unsupported format: got %v, want ErrFormat", err)
+	}
+	badKey, err := signBody(k.root, contextCertificate, certificateBody{
+		Format: 1, Key: "AAAA", NotBefore: 1, NotAfter: 2, Apps: []string{"*"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&Certificate{badKey}).Verify(rootPub); !errors.Is(err, ErrKey) {
+		t.Fatalf("bad release key: got %v, want ErrKey", err)
+	}
+
+	// Domain separation: an app document or revocation list signed by the same root cannot verify as a certificate.
+	doc, err := SignDocument(k.root, "app:cert-v1", map[string]any{"format": 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&Certificate{doc}).Verify(rootPub); !errors.Is(err, ErrSignature) {
+		t.Fatalf("app document as certificate: got %v, want ErrSignature", err)
+	}
+	rev, err := Revoke(k.root, 1, time.Time{}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&Certificate{rev.s}).Verify(rootPub); !errors.Is(err, ErrSignature) {
+		t.Fatalf("revocations as certificate: got %v, want ErrSignature", err)
+	}
+}
+
+func TestRevocationsVerify(t *testing.T) {
+	k := newKeys(t)
+	other := newKeys(t)
+	rootPub := k.root.Public().(ed25519.PublicKey)
+	otherPub := other.root.Public().(ed25519.PublicKey)
+	start := time.Now().Truncate(time.Second)
+	now = func() time.Time { return start }
+	t.Cleanup(func() { now = time.Now })
+
+	keyID := KeyID(k.release.Public().(ed25519.PublicKey))
+	sum := sha256.Sum256([]byte("revoked-doc"))
+	sumHex := hex.EncodeToString(sum[:])
+
+	list, err := Revoke(k.root, 3, start.Add(time.Hour), []string{strings.ToUpper(keyID)}, []string{strings.ToUpper(sumHex)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := list.Verify(rootPub)
+	if err != nil {
+		t.Fatalf("Verify with signing root: %v", err)
+	}
+	if info.Sequence != 3 || info.IssuedAt.Unix() != start.Unix() || info.NotAfter.Unix() != start.Add(time.Hour).Unix() {
+		t.Fatalf("unexpected RevocationsInfo: %+v", info)
+	}
+	if !slices.Equal(info.Keys, []string{keyID}) || !slices.Equal(info.Packages, []string{sumHex}) {
+		t.Fatalf("unexpected entries: keys=%v packages=%v", info.Keys, info.Packages)
+	}
+	// Succeeds when the signing root is among multiple roots, and even after NotAfter has passed.
+	now = func() time.Time { return start.Add(2 * time.Hour) }
+	if _, err := list.Verify(otherPub, rootPub); err != nil {
+		t.Fatalf("Verify expired list with multiple roots: %v", err)
+	}
+
+	// Nil receiver fails with ErrFormat rather than panicking.
+	var nilList *Revocations
+	if _, err := nilList.Verify(rootPub); !errors.Is(err, ErrFormat) {
+		t.Fatalf("nil Verify: got %v, want ErrFormat", err)
+	}
+	if _, err := nilList.Info(); !errors.Is(err, ErrFormat) {
+		t.Fatalf("nil Info: got %v, want ErrFormat", err)
+	}
+	if err := k.trust().UpdateRevocations(nil); !errors.Is(err, ErrFormat) {
+		t.Fatalf("UpdateRevocations(nil): got %v, want ErrFormat", err)
+	}
+
+	// Empty roots, wrong root, and zero-value list fail with ErrUntrusted.
+	if _, err := list.Verify(); !errors.Is(err, ErrUntrusted) {
+		t.Fatalf("empty roots: got %v, want ErrUntrusted", err)
+	}
+	if _, err := list.Verify(otherPub); !errors.Is(err, ErrUntrusted) {
+		t.Fatalf("wrong root: got %v, want ErrUntrusted", err)
+	}
+	if _, err := (&Revocations{}).Verify(rootPub); !errors.Is(err, ErrUntrusted) {
+		t.Fatalf("zero revocations: got %v, want ErrUntrusted", err)
+	}
+
+	// Tampered signature / body and invalid base64.
+	tamperedSig := *list
+	tamperedSig.s.Signature = "AAAA" + tamperedSig.s.Signature[4:]
+	if _, err := tamperedSig.Verify(rootPub); !errors.Is(err, ErrSignature) {
+		t.Fatalf("tampered signature: got %v, want ErrSignature", err)
+	}
+	tamperedBody := *list
+	tamperedBody.s.Body = "AAAA" + tamperedBody.s.Body[4:]
+	if _, err := tamperedBody.Verify(rootPub); !errors.Is(err, ErrSignature) {
+		t.Fatalf("tampered body: got %v, want ErrSignature", err)
+	}
+	badBodyBase64 := *list
+	badBodyBase64.s.Body = "!!!not-base64!!!"
+	if _, err := badBodyBase64.Verify(rootPub); !errors.Is(err, ErrFormat) {
+		t.Fatalf("invalid base64 body: got %v, want ErrFormat", err)
+	}
+
+	// Short root matching Signer fails with ErrSignature rather than panicking.
+	shortRoot := ed25519.PublicKey{1, 2, 3}
+	forgedSigner := *list
+	forgedSigner.s.Signer = KeyID(shortRoot)
+	if _, err := forgedSigner.Verify(shortRoot); !errors.Is(err, ErrSignature) {
+		t.Fatalf("short root: got %v, want ErrSignature", err)
+	}
+
+	// Unknown JSON field and unsupported format fail with ErrFormat.
+	badUnknown, err := signBody(k.root, contextRevocations, map[string]any{
+		"format": 1, "sequence": 1, "issuedAt": start.Unix(), "keys": []string{}, "packages": []string{}, "extra": 1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&Revocations{badUnknown}).Verify(rootPub); !errors.Is(err, ErrFormat) {
+		t.Fatalf("unknown field: got %v, want ErrFormat", err)
+	}
+	badFormat, err := signBody(k.root, contextRevocations, revocationsBody{
+		Format: 2, Sequence: 1, IssuedAt: start.Unix(), Keys: []string{}, Packages: []string{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&Revocations{badFormat}).Verify(rootPub); !errors.Is(err, ErrFormat) {
+		t.Fatalf("unsupported format: got %v, want ErrFormat", err)
+	}
+
+	// Domain separation: an app document or certificate signed by the same root cannot verify as revocations.
+	doc, err := SignDocument(k.root, "app:rev-v1", map[string]any{"format": 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&Revocations{doc}).Verify(rootPub); !errors.Is(err, ErrSignature) {
+		t.Fatalf("app document as revocations: got %v, want ErrSignature", err)
+	}
+	if _, err := (&Revocations{k.cert.s}).Verify(rootPub); !errors.Is(err, ErrSignature) {
+		t.Fatalf("certificate as revocations: got %v, want ErrSignature", err)
+	}
+}
+
+func TestCertificateInfoCovers(t *testing.T) {
+	notBefore := time.Unix(1000, 0).UTC()
+	notAfter := time.Unix(2000, 0).UTC()
+	mid := time.Unix(1500, 0).UTC()
+
+	info := CertificateInfo{
+		Apps:      []string{"com.example.*", "org.exact.app"},
+		NotBefore: notBefore,
+		NotAfter:  notAfter,
+	}
+
+	for _, tc := range []struct {
+		name     string
+		info     CertificateInfo
+		app      string
+		signedAt time.Time
+		wantErr  error
+	}{
+		{"prefix wildcard match", info, "com.example.game", mid, nil},
+		{"nested prefix match", info, "com.example.a.b", mid, nil},
+		{"exact match", info, "org.exact.app", mid, nil},
+		{"universal wildcard", CertificateInfo{Apps: []string{"*"}, NotBefore: notBefore, NotAfter: notAfter}, "anything.id", mid, nil},
+		{"exact NotBefore boundary", info, "com.example.game", notBefore, nil},
+		{"exact NotAfter boundary", info, "com.example.game", notAfter, nil},
+		{"before NotBefore", info, "com.example.game", notBefore.Add(-time.Nanosecond), ErrCertificate},
+		{"after NotAfter", info, "com.example.game", notAfter.Add(time.Nanosecond), ErrCertificate},
+		{"prefix bare mismatch", info, "com.example", mid, ErrCertificate},
+		{"prefix trailing dot mismatch", info, "com.example.", mid, ErrCertificate},
+		{"prefix sibling mismatch", info, "com.examples.app", mid, ErrCertificate},
+		{"unlisted app", info, "net.other.app", mid, ErrCertificate},
+		{"empty apps", CertificateInfo{NotBefore: notBefore, NotAfter: notAfter}, "com.example.game", mid, ErrCertificate},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.info.Covers(tc.app, tc.signedAt)
+			if tc.wantErr == nil {
+				if err != nil {
+					t.Fatalf("got %v, want nil", err)
+				}
+			} else if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("got %v, want %v", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestTrustCheckKeyAndDigest(t *testing.T) {
+	a, b := newKeys(t), newKeys(t)
+	releaseA := a.release.Public().(ed25519.PublicKey)
+	releaseB := b.release.Public().(ed25519.PublicKey)
+	digest1 := sha256.Sum256([]byte("doc-1"))
+	digest2 := sha256.Sum256([]byte("doc-2"))
+
+	start := time.Now().Truncate(time.Second)
+	now = func() time.Time { return start }
+	t.Cleanup(func() { now = time.Now })
+
+	trust := a.trust()
+	trust.AddRoot(b.root.Public().(ed25519.PublicKey))
+
+	// Invalid key / digest inputs fail cleanly.
+	for _, badKey := range []ed25519.PublicKey{nil, {}, {1, 2, 3}, make(ed25519.PublicKey, 64)} {
+		if err := trust.CheckKey(badKey); !errors.Is(err, ErrKey) {
+			t.Fatalf("CheckKey(len=%d): got %v, want ErrKey", len(badKey), err)
+		}
+	}
+	for _, badDigest := range [][]byte{nil, {}, []byte("short"), make([]byte, 64)} {
+		if err := trust.CheckDigest(badDigest); !errors.Is(err, ErrFormat) {
+			t.Fatalf("CheckDigest(len=%d): got %v, want ErrFormat", len(badDigest), err)
+		}
+	}
+
+	// Without revocations or RequireFreshRevocations, valid key and digest pass.
+	if err := trust.CheckKey(releaseA); err != nil {
+		t.Fatalf("CheckKey clean: %v", err)
+	}
+	if err := trust.CheckDigest(digest1[:]); err != nil {
+		t.Fatalf("CheckDigest clean: %v", err)
+	}
+
+	// Requiring fresh revocations refuses while any trusted root lacks a list.
+	trust.RequireFreshRevocations(true)
+	if err := trust.CheckKey(releaseA); !errors.Is(err, ErrExpired) {
+		t.Fatalf("CheckKey missing list: got %v, want ErrExpired", err)
+	}
+	if err := trust.CheckDigest(digest1[:]); !errors.Is(err, ErrExpired) {
+		t.Fatalf("CheckDigest missing list: got %v, want ErrExpired", err)
+	}
+
+	// Load fresh lists for both roots: root A revokes digest1, root B revokes releaseB.
+	listA, err := Revoke(a.root, 1, start.Add(time.Hour), nil, []string{strings.ToUpper(hex.EncodeToString(digest1[:]))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := trust.UpdateRevocations(listA); err != nil {
+		t.Fatal(err)
+	}
+	// Still missing root B's list.
+	if err := trust.CheckKey(releaseA); !errors.Is(err, ErrExpired) {
+		t.Fatalf("CheckKey missing root B list: got %v, want ErrExpired", err)
+	}
+	listB, err := Revoke(b.root, 1, start.Add(time.Hour), []string{KeyID(releaseB)}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := trust.UpdateRevocations(listB); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := trust.CheckKey(releaseA); err != nil {
+		t.Fatalf("CheckKey unrevoked: %v", err)
+	}
+	if err := trust.CheckKey(releaseB); !errors.Is(err, ErrRevoked) {
+		t.Fatalf("CheckKey revoked: got %v, want ErrRevoked", err)
+	}
+	if err := trust.CheckDigest(digest2[:]); err != nil {
+		t.Fatalf("CheckDigest unrevoked: %v", err)
+	}
+	if err := trust.CheckDigest(digest1[:]); !errors.Is(err, ErrRevoked) {
+		t.Fatalf("CheckDigest revoked: got %v, want ErrRevoked", err)
+	}
+
+	// Advance past NotAfter: RequireFreshRevocations(true) refuses with ErrExpired.
+	now = func() time.Time { return start.Add(2 * time.Hour) }
+	if err := trust.CheckKey(releaseA); !errors.Is(err, ErrExpired) {
+		t.Fatalf("CheckKey expired list: got %v, want ErrExpired", err)
+	}
+	if err := trust.CheckDigest(digest2[:]); !errors.Is(err, ErrExpired) {
+		t.Fatalf("CheckDigest expired list: got %v, want ErrExpired", err)
+	}
+
+	// Without RequireFreshRevocations, expired lists still enforce their revocations and allow unrevoked items.
+	trust.RequireFreshRevocations(false)
+	if err := trust.CheckKey(releaseA); err != nil {
+		t.Fatalf("CheckKey unrevoked with expired list: %v", err)
+	}
+	if err := trust.CheckKey(releaseB); !errors.Is(err, ErrRevoked) {
+		t.Fatalf("CheckKey revoked with expired list: got %v, want ErrRevoked", err)
+	}
+	if err := trust.CheckDigest(digest2[:]); err != nil {
+		t.Fatalf("CheckDigest unrevoked with expired list: %v", err)
+	}
+	if err := trust.CheckDigest(digest1[:]); !errors.Is(err, ErrRevoked) {
+		t.Fatalf("CheckDigest revoked with expired list: got %v, want ErrRevoked", err)
+	}
+
+	// An untrusted root's list revokes nothing.
+	onlyA := a.trust()
+	onlyA.state.Lists[listB.s.Signer] = listB
+	if err := onlyA.CheckKey(releaseB); err != nil {
+		t.Fatalf("CheckKey untrusted root list: %v", err)
+	}
+}

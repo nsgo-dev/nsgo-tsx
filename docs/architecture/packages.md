@@ -30,7 +30,7 @@ How an app delivers TSX it downloads: the package format, keys, certificates, re
 
 Applications can sign their own JSON documents with `nsgopkg.SignDocument` and verify them with `Signed.Open`, the envelope certificates and revocation lists use (`keys.go`): the body's exact JSON bytes in base64, so no canonical form is needed, the signer's key ID, which only picks the key, and an Ed25519 signature over the context, a zero byte and the body's SHA-256. An app's contexts start with `app:` and hold no zero byte, which none of NSGo's three does, so neither passes for the other.
 
-`Open` decodes strictly and trusts exactly the keys it is given; a key of the wrong length verifies nothing rather than panicking in `ed25519.Verify`. Unlike packages and revocation lists, a document carries no build or sequence a `Trust` keeps, so refusing an older one is the app's, from its body.
+`Open` decodes strictly and trusts exactly the keys it is given; a key of the wrong length verifies nothing rather than panicking in `ed25519.Verify`. Apps that sign documents with certified release keys can verify the certificate with `Certificate.Verify`, check its app and time scope with `CertificateInfo.Covers`, verify standalone lists with `Revocations.Verify`, and enforce a `Trust`'s revocation lists and freshness policy with `Trust.CheckKey` and `Trust.CheckDigest`. Unlike packages and revocation lists, a document carries no build or sequence a `Trust` keeps, so refusing an older one is the app's, from its body.
 
 ## OTA updates
 

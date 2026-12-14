@@ -110,5 +110,5 @@ plugin.Call("transform", []any{input}, done)
 使用 `nsgopkg.SignDocument` 与 `Signed.Open`，配合 `nsgo tsx keygen` 生成的密钥签发并校验自定义 JSON 文档（如插件目录）：
 
 - 为每种文档类型分配带版本的 `app:` 上下文（如 `app:catalog-v1`），防止不同类型文档、签名包或证书互相冒充。
-- `Signed.Open` 仅信任传入的公钥（不经过证书链或撤销列表），并拒绝目标结构体中未定义的未知 JSON 字段。
+- `Signed.Open` 仅信任传入的公钥并拒绝目标结构体中未定义的未知 JSON 字段。如需沿用签名包的根密钥→发布密钥信任模型，可用 `Certificate.Verify` 校验发布证书、用 `CertificateInfo.Covers` 校验作用域，并用 `Trust.CheckKey` 与 `Trust.CheckDigest` 检查撤销状态（也可通过 `Revocations.Verify` 独立校验撤销列表）。
 - 签名信封不含时间戳或序列号，请在 JSON 正文中自行携带版本号或过期时间并校验。
