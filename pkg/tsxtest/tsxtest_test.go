@@ -1,13 +1,24 @@
 package tsxtest
 
 import (
+	"context"
 	"os"
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/nsgo-dev/nsgo-tsx/pkg/tsx"
+	_ "github.com/nsgo-dev/nsgo-tsx/pkg/ui"
 )
+
+func init() {
+	tsx.RegisterFunctions("tsxtest/native", map[string]any{
+		"shout": func(ctx context.Context, s string) (string, error) {
+			return strings.ToUpper(s), ctx.Err()
+		},
+	})
+}
 
 func TestRunsTestFiles(t *testing.T) { Run(t, os.DirFS("testdata/app")) }
 
@@ -47,4 +58,18 @@ func TestConsoleWritesFormattedArguments(t *testing.T) {
 	if !slices.Equal(r.logs, want) {
 		t.Errorf("the console wrote %q, want %q", r.logs, want)
 	}
+}
+
+func TestRegisteredAsyncFunctionRunsInTestFile(t *testing.T) {
+	fsys := fstest.MapFS{
+		"native.test.ts": {Data: []byte(`
+import { expect, test } from "nsgo/test";
+import { shout } from "tsxtest/native";
+
+test("awaits a registered async Go function", async () => {
+  expect(await shout("hello")).toBe("HELLO");
+});
+`)},
+	}
+	Run(t, fsys)
 }

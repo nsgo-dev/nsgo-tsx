@@ -23,7 +23,7 @@ test("counts presses", async () => {
 ```
 
 - Target elements by `testID` (`id:presses`), accessibility role and label (`role:button[Press me]`), or visible text.
-- A test file's realm has the web APIs the app's has: `new URL(...)`, `URLSearchParams`, `TextEncoder`. Its requests fail: `fetch` rejects with a `TypeError`, as a test app's request with no route.
+- A test file runs in a TSX runtime with NSGo's modules (`nsgo`, `nsgo/base`, `nsgo/ui`), registered Go modules, imported assets and the web APIs (`new URL(...)`, `URLSearchParams`, `TextEncoder`), so it can import and test the app's own modules directly alongside `open(...)`. Its `fetch` answers `data:` and registered `asset:` URLs locally and rejects network requests with a `TypeError`.
 - `toMatchObject` matches the expected object's keys deep, an array item by item, all of them, and a key the value holds as `undefined` counts; a `Date`, a `Map`, a `Set` and an `Error` match one of their own class. `rejects` and `resolves` check a promise's value the same way. `toEqual` needs every key.
 - Without a manual clock, `waitFor` and `waitUntil` advance time frame by frame, matching device behavior.
 

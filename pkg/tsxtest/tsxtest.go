@@ -161,19 +161,28 @@ func runFile(t *testing.T, fsys fs.FS, file string) {
 	start(t, fsys, file).runTests(t)
 }
 
-// start runs a test file's bundle with the globals it writes with, and
-// returns the runner its tests run on.
+// start runs a test file's bundle in a TSX runtime with nsgo/test and the
+// app's modules, and returns the runner its tests run on.
 func start(t *testing.T, fsys fs.FS, file string) *runner {
 	code, err := bundler.Compile(fsys, file)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &runner{vm: js.New(), fsys: fsys, dir: path.Dir(file), t: t, notify: make(chan struct{}, 1)}
-	t.Cleanup(r.vm.Close)
-	r.vm.SetFieldNameMapper(js.UncapFieldNameMapper())
-	if err := installWeb(r.vm); err != nil {
-		t.Fatal(err)
-	}
+	r := &runner{fsys: fsys, dir: path.Dir(file), t: t, notify: make(chan struct{}, 1)}
+	cx := core.NewRoot(core.RootOptions{
+		Post: r.enqueue,
+		Report: func(err error) {
+			r.t.Errorf("nsgo/test: %v", err)
+		},
+	})
+	tree := core.NewTree(cx, nil)
+	tree.SetEnvironment(core.Environment{Locale: "en-US", FontScale: 1, PixelRatio: 2, OS: core.OSIOS, Idiom: core.IdiomPhone})
+	rt := tsx.NewTestRuntime(cx)
+	r.vm = rt.VM()
+	t.Cleanup(func() {
+		cx.Dispose()
+		r.vm.Close()
+	})
 	install, err := r.vm.RunString(testSource)
 	if err != nil {
 		t.Fatal(err)
@@ -186,13 +195,7 @@ func start(t *testing.T, fsys fs.FS, file string) *runner {
 		t.Fatal(err)
 	}
 	r.reg = r.vm.ToObject(reg)
-	module := r.reg.Get("module")
-	_ = r.vm.Set("require", func(name string) js.Value {
-		if name == "nsgo/test" {
-			return module
-		}
-		panic(r.vm.NewTypeError("a test file imports nsgo/test and the app's own files, not %q", name))
-	})
+	rt.SetModule("nsgo/test", r.vm.ToObject(r.reg.Get("module")))
 	console := r.vm.NewObject()
 	for _, level := range []string{"log", "info", "debug", "warn", "error"} {
 		_ = console.Set(level, func(call js.FunctionCall) js.Value {
@@ -208,6 +211,7 @@ func start(t *testing.T, fsys fs.FS, file string) *runner {
 	if _, err := r.vm.RunScript(file, code); err != nil {
 		t.Fatal(err)
 	}
+	r.drainWork()
 	return r
 }
 
@@ -228,16 +232,19 @@ func (r *runner) runTests(t *testing.T) {
 	if err := r.vm.ExportTo(call("tests"), &tests); err != nil {
 		t.Fatal(err)
 	}
+	outer := r.t
 	for i, tc := range tests {
 		t.Run(tc.Name, func(t *testing.T) {
 			if !tc.Run {
 				t.Skip()
 			}
 			r.t = t
+			defer func() { r.t = outer }()
 			p, _ := call("run", r.vm.ToValue(i)).Export().(*js.Promise)
-			if p != nil && js.Properties().ReactionsAfterCommit {
+			if p != nil && (js.Properties().ReactionsAfterCommit || p.State() == js.PromiseStatePending) {
 				r.await(p)
 			}
+			r.drainWork()
 			for _, a := range r.apps {
 				for _, f := range a.failed {
 					t.Error(f)
@@ -450,12 +457,30 @@ func (r *runner) runStep(f func()) {
 		f()
 		return
 	}
+	r.enqueue(f)
+}
+
+func (r *runner) enqueue(f func()) {
 	r.workMu.Lock()
 	r.work = append(r.work, f)
 	r.workMu.Unlock()
+	r.wake()
+}
+
+func (r *runner) wake() {
 	select {
 	case r.notify <- struct{}{}:
 	default:
+	}
+}
+
+func (r *runner) drainWork() {
+	for {
+		f := r.nextWork()
+		if f == nil {
+			return
+		}
+		f()
 	}
 }
 
@@ -476,12 +501,20 @@ func (r *runner) hasWork() bool {
 	return len(r.work) > 0
 }
 
-// await drives queued test steps on the test goroutine while letting the
-// browser event loop run promise reactions until p settles or no more work
-// arrives.
+// await drives queued test steps and Scope.Post callbacks on the test goroutine
+// while letting async work and browser promise reactions run until p settles or
+// no more work arrives.
 func (r *runner) await(p *js.Promise) {
 	if p.State() != js.PromiseStatePending {
 		return
+	}
+	pv := r.vm.ToValue(p)
+	if then, ok := js.AssertFunction(r.vm.ToObject(pv).Get("then")); ok {
+		notify := r.vm.ToValue(func(js.FunctionCall) js.Value {
+			r.wake()
+			return js.Undefined()
+		})
+		_, _ = then(pv, notify, notify)
 	}
 	for {
 		ran := false
@@ -501,7 +534,7 @@ func (r *runner) await(p *js.Promise) {
 		}
 		select {
 		case <-r.notify:
-		case <-time.After(50 * time.Millisecond):
+		case <-time.After(200 * time.Millisecond):
 			if p.State() != js.PromiseStatePending || r.hasWork() {
 				continue
 			}

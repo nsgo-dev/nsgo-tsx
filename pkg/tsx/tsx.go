@@ -156,6 +156,9 @@ type runtime struct {
 	// isolated holds the opaque-origin iframe bridge when a sandboxed package
 	// runs isolated on the web (GOOS=js).
 	isolated *isolatedBridge
+	// noNetwork says fetch answers data: and asset: URLs locally and fails
+	// network requests (NewTestRuntime).
+	noNetwork bool
 }
 
 // continuations restores the owner of a promise reaction and runs it untracked, even if a different call settled the promise.
@@ -190,12 +193,34 @@ func (c *continuations) Exited() {
 	prev.tracking()
 }
 
+// TestRuntime is a TSX runtime prepared for a test file (pkg/tsxtest): it has
+// NSGo's modules (nsgo, nsgo/base, nsgo/ui, nsgo:rt, and any registered Go
+// modules), timers, animated, canvas, and the web APIs, with fetch answering
+// data: and asset: URLs locally and failing network requests.
+type TestRuntime struct{ r *runtime }
+
+// NewTestRuntime builds a TSX runtime on cx for a test file's realm.
+func NewTestRuntime(cx *core.Scope) *TestRuntime {
+	return &TestRuntime{r: newRuntimeWith(cx, true)}
+}
+
+// VM returns the runtime's JavaScript VM.
+func (t *TestRuntime) VM() *js.Runtime { return t.r.vm }
+
+// SetModule registers a prebuilt module (such as "nsgo/test") so require(name)
+// returns mod.
+func (t *TestRuntime) SetModule(name string, mod *js.Object) { t.r.modules[name] = mod }
+
 func newRuntime(cx *core.Scope) *runtime {
+	return newRuntimeWith(cx, false)
+}
+
+func newRuntimeWith(cx *core.Scope, noNetwork bool) *runtime {
 	if targetUnsupported {
 		panic(ErrUnsupported)
 	}
 	started.Store(true)
-	r := &runtime{vm: js.New(), cx: cx, modules: map[string]*js.Object{}, warned: map[string]bool{}, origin: cx.Now()}
+	r := &runtime{vm: js.New(), cx: cx, modules: map[string]*js.Object{}, warned: map[string]bool{}, origin: cx.Now(), noNetwork: noNetwork}
 	r.text = core.NewSignalFunc(cx, newTranslationState(catalogsKey.Use(cx)), nil)
 	r.root = &node{r: r, kind: kindRegion, elem: core.NewElement(cx, nil)}
 	r.vm.SetFieldNameMapper(js.UncapFieldNameMapper())

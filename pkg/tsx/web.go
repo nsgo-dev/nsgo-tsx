@@ -73,17 +73,6 @@ func runProgram(vm *js.Runtime, program *js.Program, natives *js.Object) (*js.Ob
 	return vm.ToObject(out), nil
 }
 
-// InstallWeb defines the web APIs' globals in vm as an app's realm has them, Intl among them, for a realm outside
-// an app's runtime: a test file's. now is the realm's clock in milliseconds.
-func InstallWeb(vm *js.Runtime, now func() float64) error {
-	natives := realmNatives(&webRealm{vm: vm, now: now, seq: new(int), blobs: new(map[string]blobEntry),
-		fetch: func(call js.FunctionCall) js.Value { return testFetch(vm, call) }})
-	if _, err := runProgram(vm, webProgram, natives); err != nil {
-		return err
-	}
-	return installIntl(vm, (&runtime{vm: vm}).intlNatives())
-}
-
 // installIntl defines Intl's globals in vm, on natives, where the engine has none of its own.
 func installIntl(vm *js.Runtime, natives *js.Object) error {
 	if js.Properties().HasNativeIntl {
@@ -281,7 +270,11 @@ func realmNatives(realm *webRealm) *js.Object {
 
 // appNatives are the natives of the app's own realm.
 func (r *runtime) appNatives() *js.Object {
-	return realmNatives(&webRealm{vm: r.vm, now: func() float64 { return r.millis(r.cx.Now()) }, fetch: r.fetch,
+	fetch := r.fetch
+	if r.noNetwork {
+		fetch = r.testFetch
+	}
+	return realmNatives(&webRealm{vm: r.vm, now: func() float64 { return r.millis(r.cx.Now()) }, fetch: fetch,
 		base: r.base, blobs: &r.blobs, seq: &r.blobSeq})
 }
 
@@ -301,27 +294,35 @@ func responseObject(vm *js.Runtime, res *fetched) *js.Object {
 	return o
 }
 
-// testFetch answers a test file's request, which has no network: a data: URL, as NSH answers one locally
-// (crates/nsh-js/src/web/fetch.rs:1358), and a failure for any other, as a test app's request with no route.
-func testFetch(vm *js.Runtime, call js.FunctionCall) js.Value {
+// testFetch answers a test file's request, which has no network: data: and
+// asset: URLs locally (as NSH answers them, crates/nsh-js/src/web/fetch.rs:1358),
+// and a failure for any other, as a test app's request with no route.
+func (r *runtime) testFetch(call js.FunctionCall) js.Value {
 	target := arg(call, 0).String()
-	noop := vm.ToValue(func(js.FunctionCall) js.Value { return js.Undefined() })
-	if strings.HasPrefix(target, "data:") {
-		res, err := fetchData(target)
-		if err != nil {
-			if fail, ok := js.AssertFunction(arg(call, 6)); ok {
-				_, _ = fail(js.Undefined(), vm.NewTypeError("nsgo/test: %s", err))
-			}
-			return noop
-		}
-		if done, ok := js.AssertFunction(arg(call, 5)); ok {
-			_, _ = done(js.Undefined(), responseObject(vm, res))
+	noop := r.function(func(js.FunctionCall) js.Value { return js.Undefined() })
+	var res *fetched
+	var err error
+	switch {
+	case strings.HasPrefix(target, "data:"):
+		res, err = fetchData(target)
+	case strings.HasPrefix(target, "asset:"):
+		asset, shipped := r.assets[target]
+		res, err = fetchAsset(target, asset, shipped)
+	default:
+		if fail, ok := js.AssertFunction(arg(call, 6)); ok {
+			_, _ = fail(js.Undefined(), r.vm.NewTypeError("nsgo/test: a test file's realm has no network: %s %s",
+				arg(call, 1).String(), target))
 		}
 		return noop
 	}
-	if fail, ok := js.AssertFunction(arg(call, 6)); ok {
-		_, _ = fail(js.Undefined(), vm.NewTypeError("nsgo/test: a test file's realm has no network: %s %s",
-			arg(call, 1).String(), target))
+	if err != nil {
+		if fail, ok := js.AssertFunction(arg(call, 6)); ok {
+			_, _ = fail(js.Undefined(), r.vm.NewTypeError("nsgo/test: %s", err))
+		}
+		return noop
+	}
+	if done, ok := js.AssertFunction(arg(call, 5)); ok {
+		_, _ = done(js.Undefined(), responseObject(r.vm, res))
 	}
 	return noop
 }

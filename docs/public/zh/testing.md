@@ -23,7 +23,7 @@ test("counts presses", async () => {
 ```
 
 - 可通过 `testID`（`id:presses`）、无障碍角色与标签（`role:button[Press me]`）或可见文本定位元素。
-- 测试文件的 realm 拥有与应用相同的 Web API：`new URL(...)`、`URLSearchParams`、`TextEncoder`。它的请求会失败：`fetch` 以 `TypeError` 拒绝，与没有路由的测试应用请求一样。
+- 测试文件运行在完整的 TSX 运行时中，拥有 NSGo 模块（`nsgo`、`nsgo/base`、`nsgo/ui`）、已注册的 Go 模块、导入的资源以及与应用相同的 Web API（`new URL(...)`、`URLSearchParams`、`TextEncoder`），因此可以直接导入并测试应用自身的模块，并可与 `open(...)` 配合使用。其 `fetch` 会在本地响应 `data:` 与已注册的 `asset:` URL，对其余网络请求以 `TypeError` 拒绝。
 - `toMatchObject` 深层比对期望对象的键，数组逐个元素且全部比对，值上存在但为 `undefined` 的键也算匹配；`Date`、`Map`、`Set` 与 `Error` 只与同类匹配。`rejects` 与 `resolves` 以同样方式检查 promise 的值。`toEqual` 要求全部键都一致。
 - 未开启手动时钟时，`waitFor` 与 `waitUntil` 会逐帧推进时间，与真机行为一致。
 
