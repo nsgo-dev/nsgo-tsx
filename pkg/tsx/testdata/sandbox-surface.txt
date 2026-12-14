@@ -414,7 +414,9 @@ nsgo/ui.Rating
 nsgo/ui.ResizablePanelGroup
 nsgo/ui.RichEditor
 nsgo/ui.ScrollView
+nsgo/ui.Scrollbar
 nsgo/ui.Select
+nsgo/ui.Settings
 nsgo/ui.SettingsDialog
 nsgo/ui.Sheet
 nsgo/ui.Sidebar

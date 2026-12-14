@@ -7,6 +7,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo-tsx/pkg/tsx"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
 )
 
 // base's and ui's emoji pickers and swipe rows mount, and their events and
@@ -186,5 +187,270 @@ mount(App);`)
 	}
 	if !strings.Contains(baseDecls, "activeOffsetX?: number") {
 		t.Error("PanActivation.activeOffsetX should be optional in nsgo/base declarations")
+	}
+}
+
+// ui's and base's Scrollbar bind to a Scroll node's ref through their scroll
+// prop along both axes, and both declare scroll?: YNode | null.
+func TestScrollbarFromTSX(t *testing.T) {
+	app := run(t, `import { mount, signal, Scroll, View, type YNode } from "nsgo";
+import { Scrollbar as BaseScrollbar } from "nsgo/base";
+import { Scrollbar } from "nsgo/ui";
+function App() {
+	const vtarget = signal<YNode | null>(null), htarget = signal<YNode | null>(null), btarget = signal<YNode | null>(null);
+	return <View style={{ width: 400, height: 520 }}>
+		<View style={{ width: 400, height: 180 }}>
+			<Scroll testID="vscroll" ref={(el) => vtarget.set(el)} scrollbar={false} style={{ flexGrow: 1 }}>
+				<View style={{ height: 1200 }} />
+			</Scroll>
+			<Scrollbar testID="vbar" scroll={vtarget()} mode="always" accessibilityLabel="Vertical scrollbar" style={{ width: 20 }} />
+		</View>
+		<View style={{ width: 400, height: 160 }}>
+			<Scroll testID="hscroll" ref={(el) => htarget.set(el)} horizontal={true} scrollbar={false} style={{ flexGrow: 1 }}>
+				<View style={{ width: 1800, height: 160 }} />
+			</Scroll>
+			<Scrollbar testID="hbar" scroll={htarget()} axis="horizontal" mode="always" accessibilityLabel="Horizontal scrollbar" style={{ height: 20 }} />
+		</View>
+		<View style={{ width: 400, height: 180 }}>
+			<Scroll testID="bscroll" ref={(el) => btarget.set(el)} scrollbar={false} style={{ flexGrow: 1 }}>
+				<View style={{ height: 1200 }} />
+			</Scroll>
+			<BaseScrollbar testID="bbar" scroll={btarget()} mode="always" style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: 20 }} />
+		</View>
+	</View>;
+}
+mount(App);`, nsgotest.Size(400, 520))
+
+	vf := app.Touch("id:vbar", core.Point{X: 10, Y: 10})
+	vf.Move(core.Point{X: 10, Y: 110})
+	vf.Lift()
+	if got := app.Find("id:vscroll").Offset.Y; got <= 300 {
+		t.Errorf("vertical ui.Scrollbar drag offset = %v, want > 300", got)
+	}
+
+	hf := app.Touch("id:hbar", core.Point{X: 10, Y: 10})
+	hf.Move(core.Point{X: 190, Y: 10})
+	hf.Lift()
+	if got := app.Find("id:hscroll").Offset.X; got <= 500 {
+		t.Errorf("horizontal ui.Scrollbar drag offset = %v, want > 500", got)
+	}
+
+	bf := app.Touch("id:bbar", core.Point{X: 10, Y: 10})
+	bf.Move(core.Point{X: 10, Y: 110})
+	bf.Lift()
+	if got := app.Find("id:bscroll").Offset.Y; got <= 300 {
+		t.Errorf("vertical base.Scrollbar drag offset = %v, want > 300", got)
+	}
+
+	decls := tsx.Declarations()
+	baseDecls, uiDecls := decls["types/nsgo/base.d.ts"], decls["types/nsgo/ui.d.ts"]
+	if strings.Contains(baseDecls, "scroll?: ViewRef") || strings.Contains(uiDecls, "scroll?: ViewRef") {
+		t.Error("Scrollbar declarations should use YNode, not undeclared ViewRef")
+	}
+	for _, want := range []string{
+		"export type ScrollbarMode =",
+		"export interface ScrollbarProps",
+		"scroll?: YNode | null;",
+		`axis?: "horizontal" | "vertical";`,
+		"mode?: ScrollbarMode;",
+		"accessibilityLabel?: string;",
+	} {
+		if !strings.Contains(uiDecls, want) {
+			t.Errorf("no %q in nsgo/ui's declarations", want)
+		}
+	}
+	if !strings.Contains(baseDecls, "scroll?: YNode | null;") {
+		t.Error("nsgo/base Scrollbar should declare scroll?: YNode | null;")
+	}
+}
+
+// ui's Settings decodes nested JSX controls inside its categories, syncs
+// category and query props/events, searches across categories, and adapts to
+// narrow layout inside SettingsDialog.
+func TestSettingsFromTSX(t *testing.T) {
+	app := run(t, `import { mount, signal, Text, View } from "nsgo";
+import { Button, Settings, Switch } from "nsgo/ui";
+function App() {
+	const category = signal("general");
+	const query = signal("");
+	const autosave = signal(false);
+	const theme = signal("Light");
+	const resets = signal(0), defaults = signal(0), closed = signal(0);
+	return <View style={{ width: 900, height: 600 }}>
+		<Settings
+			testID="settings"
+			title="Preferences"
+			searchAccessibilityLabel="Search preferences"
+			searchPlaceholder="Search..."
+			resultsTitle="Matches"
+			emptyText="Nothing matches"
+			closeAccessibilityLabel="Close settings"
+			category={category()}
+			onCategoryChange={({ category: c }) => category.set(c)}
+			query={query()}
+			onQueryChange={({ query: q }) => query.set(q)}
+			onClose={() => closed.set(closed() + 1)}
+			headerActions={<Button testID="header-act" text="Reset" onPress={() => resets.set(resets() + 1)} />}
+			sectionActions={(section) => section === "Workspace" ? <Text testID="sec-act">Manage</Text> : null}
+			categories={[
+				{
+					id: "general",
+					title: "General",
+					section: "Workspace",
+					icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>',
+					groups: [
+						{
+							id: "startup",
+							title: "Startup",
+							actions: [<Button testID="group-act" text="Defaults" onPress={() => defaults.set(defaults() + 1)} />],
+							items: [
+								{
+									id: "autosave",
+									title: "Auto Save",
+									description: "Save changes automatically",
+									keywords: ["disk", "persist"],
+									leading: <Text testID="leading-badge">AS</Text>,
+									control: <Switch testID="autosave-switch" checked={autosave()} onChange={({ checked }) => autosave.set(checked)} />,
+								},
+								{
+									id: "custom",
+									title: "Custom Banner",
+									content: <Text testID="custom-content">Banner body</Text>,
+								},
+							],
+						},
+					],
+				},
+				{
+					id: "appearance",
+					title: "Appearance",
+					section: "Workspace",
+					groups: [
+						{
+							id: "display",
+							title: "Display",
+							items: [
+								{
+									id: "theme",
+									title: "Theme",
+									keywords: ["dark", "palette"],
+									control: <Button testID="theme-btn" text={theme()} onPress={() => theme.set("Dark")} />,
+								},
+							],
+						},
+					],
+				},
+				{
+					id: "plugins",
+					section: "Plugins",
+					placeholder: <Text testID="placeholder-note">No plugins installed</Text>,
+				},
+			]}
+		/>
+		<Text testID="state">{() => category() + "|" + query() + "|" + autosave() + "|" + theme() + "|" + resets() + "|" + defaults() + "|" + closed()}</Text>
+	</View>;
+}
+mount(App);`, nsgotest.Size(900, 600))
+
+	for _, id := range []string{"settings-general-autosave", "autosave-switch", "leading-badge", "custom-content", "header-act", "group-act", "sec-act", "placeholder-note"} {
+		if !app.Exists("id:" + id) {
+			t.Fatalf("missing %s on initial render; texts %q", id, app.Texts())
+		}
+	}
+	if app.Exists("id:settings-appearance-theme") {
+		t.Fatal("unselected category item should not be visible initially")
+	}
+
+	app.Press("id:autosave-switch")
+	app.Press("id:header-act")
+	app.Press("id:group-act")
+	app.Press("id:settings-close")
+	if got := app.Find("id:state").Text; got != "general||true|Light|1|1|1" {
+		t.Fatalf("state after initial actions = %q", got)
+	}
+
+	// Switch to Appearance category and interact with its control.
+	app.Press("id:settings-nav-appearance")
+	if !app.Exists("id:settings-appearance-theme") || app.Exists("id:settings-general-autosave") {
+		t.Fatalf("category switch failed; texts %q", app.Texts())
+	}
+	app.Press("id:theme-btn")
+	if got := app.Find("id:state").Text; got != "appearance||true|Dark|1|1|1" {
+		t.Fatalf("state after category switch = %q", got)
+	}
+
+	// Search by keyword across categories and toggle the decoded Switch inside search results.
+	app.Type("id:settings-search", "persist")
+	if !app.Exists("id:settings-general-autosave") || app.Exists("id:settings-appearance-theme") {
+		t.Fatalf("keyword search failed; texts %q", app.Texts())
+	}
+	app.Press("id:autosave-switch")
+	if got := app.Find("id:state").Text; got != "appearance|persist|false|Dark|1|1|1" {
+		t.Fatalf("state after search and toggle = %q", got)
+	}
+
+	// Empty search result shows emptyText.
+	app.Type("id:settings-search", "zznomatch")
+	if !app.Exists("text:Nothing matches") {
+		t.Fatalf("emptyText not shown; texts %q", app.Texts())
+	}
+
+	// Selecting a category clears the search query and restores General with its working control.
+	app.Press("id:settings-nav-general")
+	if !app.Exists("id:settings-general-autosave") || !app.Exists("id:autosave-switch") {
+		t.Fatalf("returning to general failed; texts %q", app.Texts())
+	}
+	if got := app.Find("id:state").Text; got != "general||false|Dark|1|1|1" {
+		t.Fatalf("state after returning to general = %q", got)
+	}
+
+	// Narrow mode inside SettingsDialog swaps the sidebar for category chips.
+	narrow := run(t, `import { mount, Text } from "nsgo";
+import { Settings, SettingsDialog } from "nsgo/ui";
+function App() {
+	return <SettingsDialog
+		open={true}
+		content={(isNarrow) => <Settings
+			testID="narrow-settings"
+			narrow={isNarrow()}
+			title="Settings"
+			categories={[
+				{ id: "a", title: "Alpha", groups: [{ items: [{ id: "one", title: "First", control: <Text>Ctrl</Text> }] }] },
+				{ id: "b", title: "Beta", groups: [{ items: [{ id: "two", title: "Second" }] }] },
+			]}
+		/>}
+	/>;
+}
+mount(App);`, nsgotest.Size(420, 600))
+	if narrow.Exists("id:settings-sidebar") {
+		t.Error("narrow Settings should hide sidebar")
+	}
+	if !narrow.Exists("id:settings-a-one") || !narrow.Exists("text:Ctrl") {
+		t.Fatalf("narrow Settings did not render item control; texts %q", narrow.Texts())
+	}
+	narrow.Press("id:settings-nav-b")
+	if !narrow.Exists("id:settings-b-two") {
+		t.Fatalf("narrow Settings chip press did not switch category; texts %q", narrow.Texts())
+	}
+
+	uiDecls := tsx.Declarations()["types/nsgo/ui.d.ts"]
+	for _, want := range []string{
+		"export interface SettingsCategory",
+		"export interface SettingsGroup",
+		"export interface SettingsItem",
+		"export interface SettingsProps",
+		"onCategoryChange?: (e: { category: string }) => void",
+		"onQueryChange?: (e: { query: string }) => void",
+		"headerActions?: JSX.Element;",
+		"sectionActions?: (a0: string) => JSX.Element;",
+	} {
+		if !strings.Contains(uiDecls, want) {
+			t.Errorf("no %q in nsgo/ui's declarations", want)
+		}
+	}
+	for _, unwanted := range []string{"Value0", "CoreSignal"} {
+		if strings.Contains(uiDecls, unwanted) {
+			t.Errorf("nsgo/ui declarations leaked %s", unwanted)
+		}
 	}
 }

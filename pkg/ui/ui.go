@@ -286,6 +286,10 @@ func registerMoreControls(module string, openReason tsx.Option) {
 		tsx.Omit("DividerInset"))...)
 	tsx.Register(module, map[string]core.Node{"SidebarButton": ui.SidebarButton{}}, options()...)
 	tsx.Register(module, map[string]core.Node{"HStack": ui.HStack{}, "Wrap": ui.Wrap{}}, options()...)
+	tsx.Register(module, map[string]core.Node{"Scrollbar": ui.Scrollbar{}}, options(
+		tsx.Flag("Horizontal", "axis", "horizontal", `"horizontal" | "vertical"`))...)
+	tsx.Register(module, map[string]core.Node{"Settings": Settings{}}, options(
+		tsx.Event("OnCategoryChange", "category"), tsx.Event("OnQueryChange", "query"))...)
 }
 
 // Icon draws Name, Size points square in Color, the text's when nil.

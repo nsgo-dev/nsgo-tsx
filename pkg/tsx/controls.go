@@ -108,15 +108,7 @@ func init() {
 		"CarouselPaginationItem": base.CarouselPaginationItem{},
 	}, options(Event("OnChange", "index"))...)
 	Register("nsgo/base", map[string]core.Node{"Scrollbar": base.Scrollbar{}}, options(
-		Flag("Horizontal", "axis", "horizontal", `"horizontal" | "vertical"`),
-		custom("Scroll", func(p *props, v reflect.Value) {
-			v.Set(reflect.ValueOf(func() *core.Ref {
-				if n := p.r.nodeOf(p.get("scroll")); n != nil {
-					return n.ref
-				}
-				return nil
-			}))
-		}, "scroll?: ViewRef | null"))...)
+		Flag("Horizontal", "axis", "horizontal", `"horizontal" | "vertical"`))...)
 	// A theme restyles the whole window's scroll bars, not a sandbox's alone.
 	RegisterStatics("nsgo/base", "Scrollbar", map[string]any{"setTheme": base.SetScrollbarTheme})
 	Register("nsgo/base", map[string]core.Node{"EmojiPicker": base.EmojiPicker{}}, options(
