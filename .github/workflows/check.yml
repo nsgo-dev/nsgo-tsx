@@ -18,7 +18,7 @@ permissions:
 jobs:
   format:
     name: Go formatting
-    # NSGO_LINUX_RUNNER=cirun-linux moves this job to a GCP Spot VM defined in nsgo-dev/.cirun, outside the organization's 20 shared hosted runners; the run ID suffix ties each VM to its run, and fork pull requests get no repository variables and keep ubuntu-24.04.
+    # NSGO_LINUX_RUNNER=cirun-linux-qq moves this job to a GCP Spot VM defined in nsgo-dev/.cirun, outside the organization's 20 shared hosted runners; the run ID suffix ties each VM to its run, and fork pull requests get no repository variables and keep ubuntu-24.04.
     runs-on: ${{ vars.NSGO_LINUX_RUNNER && format('{0}--{1}', vars.NSGO_LINUX_RUNNER, github.run_id) || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
@@ -42,7 +42,7 @@ jobs:
   # Every target but Apple's mobile ones, which need Xcode's SDKs, and the mini programs, which refuse TSX. Two runners vet half each.
   targets:
     name: Build and vet (${{ matrix.name }})
-    # NSGO_LINUX_RUNNER=cirun-linux moves this job to a GCP Spot VM defined in nsgo-dev/.cirun, outside the organization's 20 shared hosted runners; the run ID suffix ties each VM to its run, and fork pull requests get no repository variables and keep ubuntu-24.04.
+    # NSGO_LINUX_RUNNER=cirun-linux-qq moves this job to a GCP Spot VM defined in nsgo-dev/.cirun, outside the organization's 20 shared hosted runners; the run ID suffix ties each VM to its run, and fork pull requests get no repository variables and keep ubuntu-24.04.
     runs-on: ${{ vars.NSGO_LINUX_RUNNER && format('{0}--{1}', vars.NSGO_LINUX_RUNNER, github.run_id) || 'ubuntu-24.04' }}
     timeout-minutes: 30
     strategy:
@@ -90,7 +90,7 @@ jobs:
   # An app's TSX is type-checked by the plugin only where its nsgo.yaml enables it, so each example is checked in its own directory.
   examples:
     name: Check the examples
-    # NSGO_LINUX_RUNNER=cirun-linux moves this job to a GCP Spot VM defined in nsgo-dev/.cirun, outside the organization's 20 shared hosted runners; the run ID suffix ties each VM to its run, and fork pull requests get no repository variables and keep ubuntu-24.04.
+    # NSGO_LINUX_RUNNER=cirun-linux-qq moves this job to a GCP Spot VM defined in nsgo-dev/.cirun, outside the organization's 20 shared hosted runners; the run ID suffix ties each VM to its run, and fork pull requests get no repository variables and keep ubuntu-24.04.
     runs-on: ${{ vars.NSGO_LINUX_RUNNER && format('{0}--{1}', vars.NSGO_LINUX_RUNNER, github.run_id) || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:
