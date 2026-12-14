@@ -14,15 +14,20 @@ function App() {
   const list = () => todos() ?? [];
   const remaining = () => list().filter((t) => !t.done).length;
 
-  // send runs request, then shows its error or clears it, and loads the to-dos again either way, so the list is the server's.
-  const send = async (request: () => Promise<unknown>) => {
-    try {
-      await request();
-      failure.set("");
-    } catch (e) {
-      failure.set(message(e));
-    }
-    todos.refetch();
+  // send serializes mutations so a fast check-then-delete reaches the server in order, then shows its error or clears it and loads the to-dos again.
+  let queue: Promise<void> = Promise.resolve();
+  const send = (request: () => Promise<unknown>): Promise<void> => {
+    const run = async () => {
+      try {
+        await request();
+        failure.set("");
+      } catch (e) {
+        failure.set(message(e));
+      }
+      todos.refetch();
+    };
+    queue = queue.then(run, run);
+    return queue;
   };
   const canAdd = () => !adding() && draft().trim() !== "";
   const add = async () => {
@@ -96,14 +101,18 @@ function App() {
             </Text>
           </If>
           <Each of={list()} key={(t) => t.id}>
-            {(t) => (
-              <View class="flex-row items-center gap-2 py-1">
-                <View class="flex-1">
-                  <Checkbox testID={`todo-${t().id}`} text={t().title} checked={t().done} onChange={({ checked }) => check(t(), checked)} />
+            {(t) => {
+              // Capture the keyed id once so testID stays static and controls do not remount when t updates on refetch.
+              const id = t().id;
+              return (
+                <View class="flex-row items-center gap-2 py-1">
+                  <View class="flex-1">
+                    <Checkbox testID={`todo-${id}`} text={t().title} checked={t().done} onChange={({ checked }) => check(t(), checked)} />
+                  </View>
+                  <Button testID={`delete-${id}`} text="Delete" variant="ghost" onPress={() => void send(() => deleteTodo(id))} />
                 </View>
-                <Button testID={`delete-${t().id}`} text="Delete" variant="ghost" onPress={() => void send(() => deleteTodo(t().id))} />
-              </View>
-            )}
+              );
+            }}
           </Each>
         </View>
       </Scroll>
