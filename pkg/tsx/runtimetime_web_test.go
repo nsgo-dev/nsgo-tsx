@@ -231,11 +231,23 @@ mount(() => null);`, nsgopkg.Capabilities{})
 			firstEng1, _ := first.EngineTime()
 			secondJS1, _ := second.JSTime()
 
-			if firstJS1 <= firstJS0 || firstEng1 <= firstEng0 {
+			firstJSDelta := firstJS1 - firstJS0
+			firstEngDelta := firstEng1 - firstEng0
+			if firstJSDelta <= 0 || firstEngDelta <= 0 {
 				t.Fatalf("first view did not record work: js %v->%v, eng %v->%v", firstJS0, firstJS1, firstEng0, firstEng1)
 			}
-			if secondJSAtDone != secondJS0 || secondJS1 != secondJS0 || secondEngAtDone != secondEng0 {
-				t.Fatalf("second view was charged by first view: js %v->%v (done %v), eng %v->%v", secondJS0, secondJS1, secondJSAtDone, secondEng0, secondEngAtDone)
+			// nsgotest enables CheckCommits, whose full verification pass walks
+			// every mounted node (including untouched sibling views) without
+			// suspending ObserveWork. Under Chromium's ~100µs performance.now()
+			// coarsening, that brief verification visit can round up to one or
+			// two ~100µs ticks on second.EngineTime while second.JSTime stays
+			// strictly unchanged.
+			const maxCheckCommitNoise = time.Millisecond
+			secondEngDelta := secondEngAtDone - secondEng0
+			if secondJSAtDone != secondJS0 || secondJS1 != secondJS0 ||
+				secondEngDelta < 0 || secondEngDelta > maxCheckCommitNoise || secondEngDelta*4 >= firstEngDelta {
+				t.Fatalf("second view was charged by first view: js %v->%v (done %v), eng %v->%v (first eng +%v)",
+					secondJS0, secondJS1, secondJSAtDone, secondEng0, secondEngAtDone, firstEngDelta)
 			}
 		})
 	}
