@@ -9,29 +9,10 @@ import (
 	"github.com/nsgo-dev/nsgo-tsx/pkg/nsgopkg"
 	"github.com/nsgo-dev/nsgo-tsx/pkg/tsx"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
 
 var desktopLinux = nsgotest.Environment(core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop})
-
-func init() {
-	tsx.Register("app/windows", map[string]core.Node{"WindowHost": windowHost{}})
-}
-
-// windowHost opens a second window showing the content the TSX gives it.
-type windowHost struct {
-	Content func() core.Node
-}
-
-func (h windowHost) Render(cx *core.Scope) core.Node {
-	content := h.Content
-	cx.Post(func() {
-		desktop.OpenWindow(cx, desktop.WindowOptions{Title: "Second", Width: 320, Height: 320},
-			func(*core.Scope) core.Node { return content() })
-	})
-	return core.View{}
-}
 
 // runApp starts source as an app whose main view it mounts, which a desktop
 // environment opens a window for as nsgo.Run does: a tray icon belongs to a
@@ -230,13 +211,13 @@ func TestTitleBarInASecondWindowFollowsThatWindow(t *testing.T) {
 		t.Skip("a second window runs headless only")
 	}
 	app := runApp(t, `import { mount, Text, View } from "nsgo";
-import { WindowHost } from "app/windows";
+import { WindowHost } from "app/window";
 import { currentWindow, titleBar, Window } from "nsgo/desktop";
 import { TitleBar } from "nsgo/base";
 function App() {
 	return <View style={{ flex: 1 }}>
 		<TitleBar testID="mainbar" />
-		<WindowHost content={() => <View style={{ flex: 1 }}>
+		<WindowHost title="Second" content={() => <View style={{ flex: 1 }}>
 			<Text testID="same">{() => String(currentWindow() === Window)}</Text>
 			<Text testID="area">{() => String(titleBar().height)}</Text>
 			<TitleBar testID="bar" />
