@@ -215,6 +215,7 @@ nsgo.platform.os
 nsgo.platform.select
 nsgo.platform.version
 nsgo.reduceMotion
+nsgo.registerFont
 nsgo.resource
 nsgo.safeArea
 nsgo.safeAreaInsets

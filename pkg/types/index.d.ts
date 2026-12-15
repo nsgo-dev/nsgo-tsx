@@ -224,6 +224,9 @@ export declare function token<K extends keyof Tokens>(name: K): Tokens[K];
 export declare function announce(message: string): void;
 export declare function setAccessibilityFocus(node: YNode): void;
 export declare function openUrl(url: string): Promise<boolean>;
+export interface RegisteredFont { family: string }
+/** Registers a font while the app runs, from TrueType, OpenType, WOFF or WOFF2 data or the URL of a file, and resolves with its family name. */
+export declare function registerFont(source: string | Uint8Array): Promise<RegisteredFont>;
 export interface KeyboardModule { dismiss(): void }
 export declare const Keyboard: KeyboardModule;
 export interface KeyBindingOptions { when?: "always" | "notEditing"; focusWithin?: YNode | null; repeat?: boolean; overModals?: boolean; yieldsToMenu?: boolean }

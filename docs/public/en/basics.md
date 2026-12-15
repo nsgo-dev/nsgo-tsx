@@ -155,3 +155,16 @@ import config from "./config.json";
 - **Images** resolve to an `ImageAsset` (`{ url, size }`) with point dimensions read at build time. Density variants beside the file (such as `logo@2x.png`) are bundled automatically.
 - **Fonts** resolve to their font family name and register before the app mounts (WOFF2 collections are not supported).
 - **JSON** files import as parsed objects.
+
+## Register a font while the app runs
+
+A font the app downloads or makes is registered with `registerFont(source)`, which resolves with its family name (`{ family }`). `source` is TrueType, OpenType, WOFF or WOFF2 data as a `Uint8Array`, or the URL of a file: `asset:/...` or a network URL, read as `fetch` reads it, so the `network` capability applies. Text that names the family is laid out with it, and text shown before again. It rejects with an `Error` when the URL does not load or the data is not a font, and with `code` `"ERR_ACCESS_DENIED"` when the `network` capability does not grant the URL.
+
+```tsx
+import { registerFont, signal, Text } from "nsgo";
+
+const family = signal("");
+registerFont("https://fonts.example.com/Brand.woff2").then((font) => family.set(font.family));
+
+<Text style={{ fontFamily: family() }}>Branded</Text>
+```
