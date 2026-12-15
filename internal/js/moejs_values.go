@@ -285,6 +285,9 @@ func (o *Object) Get(name string) Value { return o.lookup(o.key(name)) }
 // Index returns element i of an array: a dense element reads without making
 // a property key of the index.
 func (o *Object) Index(i int) Value {
+	if i < 0 || i >= math.MaxUint32 {
+		return Undefined()
+	}
 	v := o.r.must(func() (v engine.Value, err error) {
 		v, err = o.o.GetIndex(o.r.realm, uint32(i))
 		return v, err

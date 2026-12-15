@@ -431,10 +431,11 @@ func (r *runtime) listRows(p *props) listRows {
 		render := p.peek("children")
 		index := r.accessor(func() js.Value { return r.vm.ToValue(row.Index()) })
 		// A row the list is about to take away keeps its last item, as
-		// its bindings may read it once more as the items shrink.
+		// its bindings may read it once more as the items shrink, also
+		// when the array shrank in place.
 		last := js.Undefined()
 		it := r.accessor(func() js.Value {
-			if i := row.Index(); i >= 0 && i < count() {
+			if i := row.Index(); i >= 0 && i < count() && i < int(items.Get().array.Get("length").ToInteger()) {
 				last = item(i)
 			}
 			return last

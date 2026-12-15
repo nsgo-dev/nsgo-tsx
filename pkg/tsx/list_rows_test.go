@@ -2,6 +2,7 @@ package tsx_test
 
 import (
 	"fmt"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -34,6 +35,9 @@ mount(App);`)
 	app.Press("show")
 	app.Settle()
 	mountCalls := app.Find("id:calls").Text
+	if n := atoi(t, mountCalls); n >= 100 {
+		t.Fatalf("mount read %d keys for 10,000 rows", n)
+	}
 	app.Press("bump")
 	app.WaitFor("text:row 0#1", time.Second)
 	for id, want := range before {
@@ -74,8 +78,7 @@ mount(App);`)
 	}
 	app.Press("show")
 	app.Settle()
-	var mountCalls int
-	fmt.Sscanf(app.Find("id:calls").Text, "%d", &mountCalls)
+	mountCalls := atoi(t, app.Find("id:calls").Text)
 	if mountCalls >= 100 {
 		t.Fatalf("mount read %d keys for 1,000,000 rows", mountCalls)
 	}
@@ -86,9 +89,49 @@ mount(App);`)
 	}
 	app.Press("show")
 	app.Settle()
-	var total int
-	fmt.Sscanf(app.Find("id:calls").Text, "%d", &total)
+	total := atoi(t, app.Find("id:calls").Text)
 	if total-mountCalls >= 1000 {
 		t.Fatalf("reversing read %d keys", total-mountCalls)
 	}
+}
+
+// A list reads its items array as its rows show: of 10,000 elements behind
+// getters, mounting reads only those of the rows it shows, and a row whose
+// array shrank in place keeps its last item.
+func TestListReadsItemsAsRowsShow(t *testing.T) {
+	app := run(t, `import { mount, signal, List, Text, View } from "nsgo";
+let reads = 0;
+const items = [];
+for (let i = 0; i < 10000; i++) Object.defineProperty(items, i, { get() { reads += 1; return { id: i }; }, configurable: true, enumerable: true });
+const tick = signal(0), shown = signal("");
+function App() {
+	return <View style={{ width: 400, height: 400 }}>
+		<List each={items} estimatedItemSize={20} style={{ height: 100 }}>
+			{(item) => <Text>{() => "row " + item().id + (tick() ? "!" : "")}</Text>}
+		</List>
+		<Text testID="shrink" onPress={() => { items.length = 0; tick.set(1); }}>shrink</Text>
+		<Text testID="show" onPress={() => shown.set(String(reads))}>show</Text>
+		<Text testID="reads">{() => shown()}</Text>
+	</View>;
+}
+mount(App);`)
+	if !app.Exists("text:row 0") {
+		t.Fatalf("rows at mount: %q", app.Texts())
+	}
+	app.Press("show")
+	app.Settle()
+	if n := atoi(t, app.Find("id:reads").Text); n >= 1000 {
+		t.Fatalf("mount read %d of 10,000 items", n)
+	}
+	app.Press("shrink")
+	app.WaitFor("text:row 0!", time.Second)
+}
+
+func atoi(t *testing.T, s string) int {
+	t.Helper()
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		t.Fatalf("not a number: %q", s)
+	}
+	return n
 }
