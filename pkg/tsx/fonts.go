@@ -19,9 +19,7 @@ func (r *runtime) registerFont(call js.FunctionCall) js.Value {
 	source := arg(call, 0)
 	if target, ok := source.Export().(string); ok {
 		r.fetchFont(target, func(data []byte, err error) {
-			r.cx.Post(func() {
-				r.settleFont(resolve, reject, data, err)
-			})
+			r.settleFont(resolve, reject, data, err)
 		})
 		return r.vm.ToValue(p)
 	}
@@ -30,12 +28,7 @@ func (r *runtime) registerFont(call js.FunctionCall) js.Value {
 		_ = reject(r.goError(&JSError{Name: "TypeError", Message: "registerFont: the source must be a URL string or a Uint8Array"}))
 		return r.vm.ToValue(p)
 	}
-	family, err := r.registerFontData(data)
-	if err != nil {
-		_ = reject(r.fontError(err))
-		return r.vm.ToValue(p)
-	}
-	_ = resolve(r.fontValue(family))
+	r.settleFont(resolve, reject, data, nil)
 	return r.vm.ToValue(p)
 }
 
@@ -82,20 +75,22 @@ func (r *runtime) fetchFont(target string, done func([]byte, error)) {
 	}()
 }
 
-// settleFont registers the font data and settles the promise: on the
-// engine's goroutine, as RegisterFont invalidates views.
+// settleFont registers the font data and settles the promise, on the
+// engine's goroutine, as RegisterFont invalidates views. A stopped plugin
+// registers nothing.
 func (r *runtime) settleFont(resolve, reject func(any) error, data []byte, err error) {
+	if err == nil {
+		err = r.stoppedErr()
+	}
 	family := ""
 	if err == nil {
 		family, err = r.registerFontData(data)
 	}
-	r.inJS(func() {
-		if err != nil {
-			_ = reject(r.fontError(err))
-			return
-		}
-		_ = resolve(r.fontValue(family))
-	})
+	if err != nil {
+		_ = reject(r.fontError(err))
+		return
+	}
+	_ = resolve(r.fontValue(family))
 }
 
 // registerFontData unpacks the font data, registers it with the platform

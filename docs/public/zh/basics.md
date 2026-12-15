@@ -158,13 +158,15 @@ import config from "./config.json";
 
 ## 在应用运行时注册字体
 
-应用下载或生成的字体可以通过 `registerFont(source)` 注册，它返回字体族名称（`{ family }`）。`source` 可以是 TrueType、OpenType、WOFF 或 WOFF2 格式的 `Uint8Array` 数据，也可以是文件 URL：`asset:/...` 或网络 URL，读取方式与 `fetch` 相同，因此需要 `network` 能力。使用该字体族名称的文本会按它排版，之前显示的文本也会重新排版。URL 加载失败或数据不是字体时以 `Error` 拒绝；`network` 能力未授予该 URL 时，拒绝的 `code` 为 `"ERR_ACCESS_DENIED"`。
+应用下载或生成的字体可以通过 `registerFont(source)` 注册，它解析为 `{ family }`，其中 `family` 是字体族名称。`source` 可以是 TrueType、OpenType、WOFF 或 WOFF2 格式的 `Uint8Array` 数据，也可以是文件 URL：`asset:/...` 或网络 URL，读取方式与 `fetch` 相同，因此需要 `network` 能力。使用该字体族名称的文本从此按它排版，已显示的文本也会重新排版。URL 加载失败或数据不是字体时以 `Error` 拒绝；`network` 能力未授予该 URL 时，拒绝的 `code` 为 `"ERR_ACCESS_DENIED"`。
 
 ```tsx
-import { registerFont, signal, Text } from "nsgo";
+import { mount, registerFont, signal, Text } from "nsgo";
 
-const family = signal("");
-registerFont("https://fonts.example.com/Brand.woff2").then((font) => family.set(font.family));
-
-<Text style={{ fontFamily: family() }}>Branded</Text>
+function App() {
+	const family = signal("");
+	registerFont("https://fonts.example.com/Brand.woff2").then((font) => family.set(font.family));
+	return <Text style={{ fontFamily: family() }}>Branded</Text>;
+}
+mount(App);
 ```

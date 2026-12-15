@@ -158,13 +158,15 @@ import config from "./config.json";
 
 ## Register a font while the app runs
 
-A font the app downloads or makes is registered with `registerFont(source)`, which resolves with its family name (`{ family }`). `source` is TrueType, OpenType, WOFF or WOFF2 data as a `Uint8Array`, or the URL of a file: `asset:/...` or a network URL, read as `fetch` reads it, so the `network` capability applies. Text that names the family is laid out with it, and text shown before again. It rejects with an `Error` when the URL does not load or the data is not a font, and with `code` `"ERR_ACCESS_DENIED"` when the `network` capability does not grant the URL.
+A font the app downloads or makes is registered with `registerFont(source)`, which resolves with `{ family }`, an object whose `family` is the family name. `source` is TrueType, OpenType, WOFF or WOFF2 data as a `Uint8Array`, or the URL of a file: `asset:/...` or a network URL, read as `fetch` reads it, so the `network` capability applies. Text that names the family is laid out with it from then on, and text already shown is laid out again. It rejects with an `Error` when the URL does not load or the data is not a font, and with `code` `"ERR_ACCESS_DENIED"` when the `network` capability does not grant the URL.
 
 ```tsx
-import { registerFont, signal, Text } from "nsgo";
+import { mount, registerFont, signal, Text } from "nsgo";
 
-const family = signal("");
-registerFont("https://fonts.example.com/Brand.woff2").then((font) => family.set(font.family));
-
-<Text style={{ fontFamily: family() }}>Branded</Text>
+function App() {
+	const family = signal("");
+	registerFont("https://fonts.example.com/Brand.woff2").then((font) => family.set(font.family));
+	return <Text style={{ fontFamily: family() }}>Branded</Text>;
+}
+mount(App);
 ```

@@ -9,7 +9,7 @@ The Go packages ported from NSH are modified: Rust is translated into Go, names
 follow Go conventions, and behavior differs where ARCHITECTURE.md records it.
 ARCHITECTURE.md's "Code map" names the NSH crate each package comes from.
 
-The fonts in internal/woff/testdata/ are Pacifico,
+The fonts in internal/woff/testdata/ and pkg/tsx/testdata/ are Pacifico,
 https://github.com/googlefonts/Pacifico, Copyright 2018 The Pacifico Project
-Authors, licensed under the SIL Open Font License, Version 1.1. That
+Authors, licensed under the SIL Open Font License, Version 1.1. Each
 directory's OFL.txt file holds the full text.

@@ -225,7 +225,7 @@ export declare function announce(message: string): void;
 export declare function setAccessibilityFocus(node: YNode): void;
 export declare function openUrl(url: string): Promise<boolean>;
 export interface RegisteredFont { family: string }
-/** Registers a font while the app runs, from TrueType, OpenType, WOFF or WOFF2 data or the URL of a file, and resolves with its family name. */
+/** Registers a font while the app runs, from TrueType, OpenType, WOFF or WOFF2 data or the URL of a file, and resolves with { family }, an object whose family is the family name. */
 export declare function registerFont(source: string | Uint8Array): Promise<RegisteredFont>;
 export interface KeyboardModule { dismiss(): void }
 export declare const Keyboard: KeyboardModule;

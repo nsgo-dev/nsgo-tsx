@@ -2,8 +2,10 @@ package tsx_test
 
 import (
 	"bytes"
+	"encoding/base64"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -120,5 +122,100 @@ mount(App);`, nsgopkg.Capabilities{Network: &nsgopkg.Network{Hosts: []string{"ap
 	app.WaitUntil(5*time.Second, func() bool { return app.Find("id:out").Text != "" })
 	if got := app.Find("id:out").Text; got != "family=Pacifico" {
 		t.Errorf("registerFont gave %q, want the font's family", got)
+	}
+}
+
+func TestRegisterFontLoadsAssetUrl(t *testing.T) {
+	woff2, err := testdata.ReadFile("testdata/Pacifico-Regular.woff2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dataURL := "data:font/woff2;base64," + base64.StdEncoding.EncodeToString(woff2)
+	app := run(t, `import { registerFont, mount, signal, Text } from "nsgo";
+import { registerAsset } from "nsgo:rt";
+registerAsset("asset:/Brand.woff2", "`+dataURL+`");
+function App() {
+	const out = signal("");
+	registerFont("asset:/Brand.woff2").then(
+		(font) => out.set("family=" + font.family),
+		(e) => out.set("error=" + [e.name, e.message].join("|")),
+	);
+	return <Text testID="out">{out}</Text>;
+}
+mount(App);`)
+	app.WaitUntil(5*time.Second, func() bool { return app.Find("id:out").Text != "" })
+	if got := app.Find("id:out").Text; got != "family=Pacifico" {
+		t.Errorf("registerFont gave %q, want the asset font's family", got)
+	}
+}
+
+func TestRegisterFontRejectsNon2xxStatus(t *testing.T) {
+	woff2, err := testdata.ReadFile("testdata/Pacifico-Regular.woff2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fsys := fstest.MapFS{"App.tsx": {Data: []byte(`import { registerFont, mount, signal, Text } from "nsgo";
+function App() {
+	const out = signal("");
+	registerFont("https://example.com/missing.woff2").then(
+		(font) => out.set("family=" + font.family),
+		(e) => out.set([e.name, e.message].join("|")),
+	);
+	return <Text testID="out">{out}</Text>;
+}
+mount(App);`)}}
+	fetcher := func(req *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusNotFound, Body: io.NopCloser(bytes.NewReader(woff2)), Request: req}, nil
+	}
+	app := nsgotest.Start(t, tsx.WithFetcher(compiler.App(fsys, "App.tsx"), fetcher))
+	app.WaitUntil(5*time.Second, func() bool { return app.Find("id:out").Text != "" })
+	want := "Error|registerFont: https://example.com/missing.woff2: status 404"
+	if got := app.Find("id:out").Text; got != want {
+		t.Errorf("registerFont gave %q, want %q", got, want)
+	}
+}
+
+func TestRegisterFontRejectsOtherSourceTypes(t *testing.T) {
+	app := run(t, `import { registerFont, mount, signal, Text } from "nsgo";
+function App() {
+	const out = signal("");
+	registerFont(42).then(
+		() => out.set("registered"),
+		(e) => out.set(e.name + "|" + e.message),
+	);
+	return <Text testID="out">{out}</Text>;
+}
+mount(App);`)
+	app.WaitUntil(2*time.Second, func() bool { return app.Find("id:out").Text != "" })
+	if got := app.Find("id:out").Text; got != "TypeError|registerFont: the source must be a URL string or a Uint8Array" {
+		t.Errorf("registerFont gave %q, want a TypeError", got)
+	}
+}
+
+func TestRegisterFontRefusesRedirect(t *testing.T) {
+	p := verified(t, `import { registerFont, mount, signal, Text } from "nsgo";
+function App() {
+	const out = signal("");
+	registerFont("https://api.example.com/away").then(
+		(font) => out.set("family=" + font.family),
+		(e) => out.set([e.name, e.code, e.permission, e.resource].join("|")),
+	);
+	return <Text testID="out">{out}</Text>;
+}
+mount(App);`, nsgopkg.Capabilities{Network: &nsgopkg.Network{Hosts: []string{"api.example.com"}}})
+	fetcher := func(req *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(req.URL.Path, "/away") {
+			return &http.Response{StatusCode: http.StatusFound, Header: http.Header{"Location": {"https://evil.io/Brand.woff2"}},
+				Body: io.NopCloser(strings.NewReader("")), Request: req}, nil
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("font")), Request: req}, nil
+	}
+	app := nsgotest.Start(t, tsx.WithFetcher(func(cx *core.Scope) core.Node {
+		return tsx.View{Package: p}
+	}, fetcher))
+	app.WaitUntil(5*time.Second, func() bool { return app.Find("id:out").Text != "" })
+	want := "Error|ERR_ACCESS_DENIED|network|https://evil.io/Brand.woff2"
+	if got := app.Find("id:out").Text; got != want {
+		t.Errorf("registerFont gave %q, want %q", got, want)
 	}
 }
