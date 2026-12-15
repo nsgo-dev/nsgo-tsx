@@ -217,6 +217,9 @@ func (o *Object) MarshalJSON() ([]byte, error) {
 // Get returns the property name, nil when the object has none.
 func (o *Object) Get(name string) Value { return o.get(name) }
 
+// Index returns element i of an array.
+func (o *Object) Index(i int) Value { return o.get(i) }
+
 func (o *Object) get(key any) Value {
 	v, err := o.r.try(func() sjs.Value { return o.r.h.get.Invoke(o.v, key) })
 	if err != nil {

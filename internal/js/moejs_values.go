@@ -282,6 +282,16 @@ func (o *Object) key(name string) engine.PropertyKey { return o.r.realm.KeyFromG
 // prototypes have it.
 func (o *Object) Get(name string) Value { return o.lookup(o.key(name)) }
 
+// Index returns element i of an array: a dense element reads without making
+// a property key of the index.
+func (o *Object) Index(i int) Value {
+	v := o.r.must(func() (v engine.Value, err error) {
+		v, err = o.o.GetIndex(o.r.realm, uint32(i))
+		return v, err
+	})
+	return o.r.wrap(v)
+}
+
 func (o *Object) GetSymbol(s *Symbol) Value {
 	if s == nil {
 		return nil

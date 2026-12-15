@@ -21,6 +21,7 @@ type Value interface {
 type objectAPI interface {
 	Value
 	Get(string) Value
+	Index(int) Value
 	Set(string, any) error
 	Keys() []string
 	GetSymbol(*Symbol) Value

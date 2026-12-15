@@ -392,29 +392,40 @@ type listRows struct {
 	row     func(cx *core.Scope, row core.ListRow) core.Node
 }
 
+// listItems is a list's items array as the list saw it: its length is the row
+// count, and a row's item is read from the array when it shows.
+type listItems struct {
+	array *js.Object
+	count int
+}
+
 // listRows reads each, keyExtractor and rowType, a row rendered by
-// children(item, index) per cell.
+// children(item, index) per cell. The array is read as the list asks: its
+// length is the row count and a row's item is read as the row shows.
 func (r *runtime) listRows(p *props) listRows {
-	items := core.NewMemoFunc(r.cx, func() []js.Value { return r.arrayItems(p.get("each")) }, nil)
-	item := func(i int) js.Value {
-		if all := items.Get(); i >= 0 && i < len(all) {
-			return all[i]
+	items := core.NewMemoFunc(r.cx, func() listItems {
+		v := p.get("each")
+		if !r.isArray(v) {
+			return listItems{}
 		}
-		return js.Undefined()
+		o := v.(*js.Object)
+		return listItems{array: o, count: max(int(o.Get("length").ToInteger()), 0)}
+	}, nil)
+	count := func() int { return items.Get().count }
+	item := func(i int) js.Value {
+		it := items.Get()
+		if i < 0 || i >= it.count {
+			return js.Undefined()
+		}
+		return it.array.Index(i)
 	}
 	key := func(i int) any { return keyOf(item(i)) }
-	if isFunction(p.get("keyExtractor")) {
-		key = func(i int) any {
-			k := p.handler("keyExtractor")
-			return stringOf(k(item(i), r.vm.ToValue(i)))
-		}
+	if h := p.handler("keyExtractor"); h != nil {
+		key = func(i int) any { return stringOf(h(item(i), r.vm.ToValue(i))) }
 	}
 	var rowType func(i int) any
-	if isFunction(p.get("rowType")) {
-		rowType = func(i int) any {
-			fn := p.handler("rowType")
-			return keyOf(fn(item(i), r.vm.ToValue(i)))
-		}
+	if h := p.handler("rowType"); h != nil {
+		rowType = func(i int) any { return keyOf(h(item(i), r.vm.ToValue(i))) }
 	}
 	row := func(cx *core.Scope, row core.ListRow) core.Node {
 		render := p.peek("children")
@@ -423,14 +434,14 @@ func (r *runtime) listRows(p *props) listRows {
 		// its bindings may read it once more as the items shrink.
 		last := js.Undefined()
 		it := r.accessor(func() js.Value {
-			if i := row.Index(); i >= 0 && i < len(items.Get()) {
+			if i := row.Index(); i >= 0 && i < count() {
 				last = item(i)
 			}
 			return last
 		})
 		return r.region(func() js.Value { return r.call(render, it, index) })
 	}
-	return listRows{count: func() int { return len(items.Get()) }, item: item, key: key, rowType: rowType, row: row}
+	return listRows{count: count, item: item, key: key, rowType: rowType, row: row}
 }
 
 // listSlot is a list's slot name, nil without it.
