@@ -60,8 +60,10 @@ func verifiedWebPkg(t *testing.T, s *signer, src string, caps nsgopkg.Capabiliti
 // `go tool nsgo test -target web`) that sandboxed WebViews enforce webview
 // capability host grants across initial sources, Ref.Load, HTML (srcdoc),
 // data:text/html, NoJavaScript sanitization, CSP form-action/base-uri, iframe
-// sandbox restrictions, and fs.read refusal, while preserving the browser's
-// same-origin policy boundary for cross-origin http(s) iframes.
+// sandbox restrictions, and fs.read refusal, fail closed on direct external
+// URLs when the web target cannot filter subsequent navigations, and preserve
+// the browser's same-origin policy boundary for unrestricted cross-origin
+// http(s) iframes.
 func TestWebSandboxWebViewNavigations(t *testing.T) {
 	if nsgotest.Target() != "web" {
 		t.Skip("real browser WebView DOM checks run under nsgo test -target web")
@@ -170,6 +172,7 @@ mount(() => <View style={{ flex: 1 }}>
 	<WebView testID="narrowed" src="https://extra.invalid/" style={{ height: 40 }} onError={reportErr("narrowed")} />
 	<WebView testID="fsfile" src="file:///tmp/secret.html" style={{ height: 40 }} onError={reportErr("fsfile")} />
 	<WebView testID="allowed" src={allowedDest} style={{ height: 40 }} onLoad={reportLoad("allowed")} onError={reportErr("allowed")} />
+	<WebView testID="html" html="<p>ok</p>" style={{ height: 40 }} onLoad={reportLoad("html")} onError={reportErr("html")} />
 </View>);`, allowedDest)
 
 		p := verifiedWebPkg(t, s, src, nsgopkg.Capabilities{
@@ -186,38 +189,63 @@ mount(() => <View style={{ flex: 1 }}>
 			return tsx.View{Package: p, Grant: grant, Host: h}
 		})
 
-		waitFor(t, "initial source refusals and allowed load", func() bool {
+		waitFor(t, "initial source refusals, external URL fail-closed error, and srcdoc load", func() bool {
 			mu.Lock()
 			defer mu.Unlock()
 			return len(errsByID["denied"]) > 0 &&
 				len(errsByID["narrowed"]) > 0 &&
 				len(errsByID["fsfile"]) > 0 &&
-				loadsByID["allowed"] >= 1
+				len(errsByID["allowed"]) > 0 &&
+				loadsByID["html"] >= 1
 		})
 
 		mu.Lock()
-		if len(errsByID["allowed"]) > 0 {
-			t.Fatalf("allowed initial source reported errors: %v", errsByID["allowed"])
+		if loadsByID["allowed"] != 0 {
+			t.Fatalf("restricted direct external URL unexpectedly fired onLoad: loads=%d", loadsByID["allowed"])
+		}
+		if len(errsByID["html"]) > 0 {
+			t.Fatalf("allowed srcdoc source reported errors: %v", errsByID["html"])
+		}
+		for _, id := range []string{"denied", "narrowed", "fsfile"} {
+			for _, msg := range errsByID[id] {
+				if strings.Contains(msg, "cannot enforce restricted navigation") {
+					t.Fatalf("%s reported capability error instead of Access refusal: %v", id, errsByID[id])
+				}
+			}
+		}
+		var sawAllowedFailClosed bool
+		for _, msg := range errsByID["allowed"] {
+			if strings.Contains(msg, "cannot enforce restricted navigation") {
+				sawAllowedFailClosed = true
+			}
+		}
+		if !sawAllowedFailClosed {
+			t.Fatalf("allowed external URL errors = %v, want fail-closed navigation filter unsupported error", errsByID["allowed"])
 		}
 		mu.Unlock()
 
 		frames := queryWebViewIframes()
-		if len(frames) != 4 {
-			t.Fatalf("mounted %d webview iframes, want 4", len(frames))
+		if len(frames) != 5 {
+			t.Fatalf("mounted %d webview iframes, want 5", len(frames))
 		}
-		var blankCount, allowedCount int
+		var blankCount, blockedCount, srcdocCount int
 		for _, f := range frames {
-			srcAttr := f.Call("getAttribute", "src").String()
+			hasSrc := f.Call("hasAttribute", "src").Bool()
+			hasSrcdoc := f.Call("hasAttribute", "srcdoc").Bool()
+			if !hasSrc && !hasSrcdoc {
+				blockedCount++
+				continue
+			}
 			sb := f.Call("getAttribute", "sandbox").String()
 			assertRestrictedSandbox(t, sb, true, false)
-			if srcAttr == "about:blank" {
+			if hasSrcdoc && !hasSrc {
+				srcdocCount++
+			} else if hasSrc && f.Call("getAttribute", "src").String() == "about:blank" {
 				blankCount++
-			} else if srcAttr == allowedDest {
-				allowedCount++
 			}
 		}
-		if blankCount != 3 || allowedCount != 1 {
-			t.Fatalf("iframe src counts: about:blank=%d allowed=%d, want 3 and 1", blankCount, allowedCount)
+		if blankCount != 3 || blockedCount != 1 || srcdocCount != 1 {
+			t.Fatalf("iframe states: about:blank=%d blocked=%d srcdoc=%d, want 3, 1 and 1", blankCount, blockedCount, srcdocCount)
 		}
 	})
 
@@ -616,32 +644,107 @@ mount(() => <View style={{ flex: 1 }}>
 		prevLoads := loads
 		mu.Unlock()
 		rootScope.Post(func() { ref.Load(core.WebSrc(allowedDest)) })
-		waitFor(t, "allowed Ref.Load", func() bool {
+		waitFor(t, "fail-closed Ref.Load external URL", func() bool {
+			mu.Lock()
+			defer mu.Unlock()
+			for _, we := range webErrs {
+				if we.URL == allowedDest && errors.Is(we, core.ErrWebRestrictionUnsupported) && errors.Is(we, errors.ErrUnsupported) {
+					return true
+				}
+			}
+			return false
+		})
+		mu.Lock()
+		if loads != prevLoads {
+			t.Fatalf("fail-closed Ref.Load unexpectedly fired OnLoad: loads=%d, want %d", loads, prevLoads)
+		}
+		mu.Unlock()
+
+		rootScope.Post(func() { ref.Load(core.WebHTML("<p>next</p>", "")) })
+		waitFor(t, "allowed Ref.Load html", func() bool {
 			mu.Lock()
 			defer mu.Unlock()
 			return loads > prevLoads
 		})
-		if hasErr(allowedDest) {
-			t.Fatalf("allowed Ref.Load to %q reported an error", allowedDest)
-		}
 	})
 
 	t.Run("CrossOriginSameOriginPolicyBoundary", func(t *testing.T) {
 		const crossOriginURL = "https://cross.allowed.invalid/page"
-		src := fmt.Sprintf(`import { mount, View, WebView } from "nsgo";
+
+		// Restricted web views fail closed on direct cross-origin URLs rather
+		// than mounting an unmonitored external iframe.
+		var mu sync.Mutex
+		var crossErrs []string
+		var crossLoads int
+		h := core.NewHost()
+		h.Handle("err", func(c *core.HostCall) {
+			msg, _ := c.Data.(string)
+			mu.Lock()
+			crossErrs = append(crossErrs, msg)
+			mu.Unlock()
+			c.Resolve(nil)
+		})
+		h.Handle("loaded", func(c *core.HostCall) {
+			mu.Lock()
+			crossLoads++
+			mu.Unlock()
+			c.Resolve(nil)
+		})
+
+		src := fmt.Sprintf(`import { mount, View, WebView, host } from "nsgo";
 const target = %q;
 mount(() => <View style={{ flex: 1 }}>
-	<WebView src={target} style={{ height: 150 }} />
+	<WebView
+		src={target}
+		style={{ height: 150 }}
+		onLoad={() => { host.call("loaded", null); }}
+		onError={(e) => { host.call("err", e.message || String(e)); }}
+	/>
 </View>);`, crossOriginURL)
 
 		p := verifiedWebPkg(t, s, src, nsgopkg.Capabilities{
 			WebView: &nsgopkg.WebView{Hosts: []string{"*.allowed.invalid"}},
+			Host:    []string{"err", "loaded"},
 		})
 		setBody(func(*core.Scope) core.Node {
-			return tsx.View{Package: p}
+			return tsx.View{Package: p, Host: h}
 		})
 
-		waitFor(t, "cross-origin iframe opaque to host", func() bool {
+		waitFor(t, "restricted cross-origin iframe fails closed", func() bool {
+			mu.Lock()
+			defer mu.Unlock()
+			for _, msg := range crossErrs {
+				if strings.Contains(msg, "cannot enforce restricted navigation") {
+					return true
+				}
+			}
+			return false
+		})
+		mu.Lock()
+		if crossLoads != 0 {
+			t.Fatalf("restricted cross-origin webview unexpectedly fired onLoad: %d", crossLoads)
+		}
+		mu.Unlock()
+
+		frames := queryWebViewIframes()
+		if len(frames) != 1 {
+			t.Fatalf("mounted %d webview iframes, want 1", len(frames))
+		}
+		if frames[0].Call("hasAttribute", "src").Bool() || frames[0].Call("hasAttribute", "srcdoc").Bool() {
+			t.Fatalf("fail-closed cross-origin iframe unexpectedly set src=%q srcdoc=%v",
+				frames[0].Call("getAttribute", "src").String(), frames[0].Call("hasAttribute", "srcdoc").Bool())
+		}
+
+		// Unrestricted cross-origin http(s) web views keep loading directly
+		// with allow-same-origin while remaining opaque to the host page.
+		setBody(func(*core.Scope) core.Node {
+			return core.WebView{
+				Source: core.WebSrc(crossOriginURL),
+				Style:  core.Style{Width: core.Pt(200), Height: core.Pt(150)},
+			}
+		})
+
+		waitFor(t, "unrestricted cross-origin iframe opaque to host", func() bool {
 			frames := queryWebViewIframes()
 			return len(frames) == 1 &&
 				frames[0].Call("getAttribute", "src").String() == crossOriginURL &&
@@ -652,7 +755,13 @@ mount(() => <View style={{ flex: 1 }}>
 		if frame.Call("hasAttribute", "srcdoc").Bool() {
 			t.Fatal("cross-origin http(s) webview unexpectedly used srcdoc")
 		}
-		assertRestrictedSandbox(t, frame.Call("getAttribute", "sandbox").String(), true, true)
+		sb := frame.Call("getAttribute", "sandbox").String()
+		if strings.Contains(sb, "allow-top-navigation") {
+			t.Fatalf("unrestricted cross-origin iframe sandbox %q unexpectedly grants allow-top-navigation", sb)
+		}
+		if !strings.Contains(sb, "allow-scripts") || !strings.Contains(sb, "allow-same-origin") {
+			t.Fatalf("unrestricted cross-origin iframe sandbox %q missing allow-scripts or allow-same-origin", sb)
+		}
 		if !frame.Get("contentDocument").IsNull() {
 			t.Fatal("expected cross-origin iframe contentDocument to be null under browser same-origin policy")
 		}
