@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"io"
 	"net/http"
-	"os"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -52,7 +51,7 @@ func TestRegisterFontRegistersData(t *testing.T) {
 }
 
 func TestRegisterFontRegistersWOFF2(t *testing.T) {
-	woff2, err := os.ReadFile("../../internal/woff/testdata/Pacifico-Regular.woff2")
+	woff2, err := testdata.ReadFile("testdata/Pacifico-Regular.woff2")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +100,7 @@ mount(App);`, nsgopkg.Capabilities{})
 }
 
 func TestRegisterFontLoadsNetworkUrlWithCapability(t *testing.T) {
-	woff2, err := os.ReadFile("../../internal/woff/testdata/Pacifico-Regular.woff2")
+	woff2, err := testdata.ReadFile("testdata/Pacifico-Regular.woff2")
 	if err != nil {
 		t.Fatal(err)
 	}
