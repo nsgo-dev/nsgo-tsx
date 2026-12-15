@@ -275,6 +275,7 @@ func drawableCanvas(doc sjs.Value) sjs.Value {
 // scope disposes before the web surface tears down its glass stage). When no
 // drawable canvas stage is mounted, detach synchronously; otherwise wait until
 // it leaves the document and a browser task settles before removing the iframe.
+// Workaround for https://github.com/nsgo-dev/nsgo/issues/4704.
 func removeFrame(frame sjs.Value) {
 	if !frame.Truthy() {
 		return
