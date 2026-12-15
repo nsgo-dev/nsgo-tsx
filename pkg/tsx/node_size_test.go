@@ -2,6 +2,7 @@ package tsx
 
 import (
 	"testing"
+	"time"
 	"unsafe"
 
 	"github.com/nsgo-dev/nsgo-tsx/internal/js"
@@ -25,17 +26,32 @@ func TestNodeIsSmall(t *testing.T) {
 // TestMeasureWithoutRefResolvesNull checks that Measure on a node with no core
 // ref (such as raw text or a region) resolves to null instead of panicking.
 func TestMeasureWithoutRefResolvesNull(t *testing.T) {
+	done := make(chan js.Value, 1)
 	nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		r := newRuntime(cx)
 		p := r.newRaw("hi").Measure()
-		if p.State() != js.PromiseStateFulfilled {
-			t.Fatalf("Measure() state = %v, want fulfilled", p.State())
+		if err := r.vm.Set("p", p); err != nil {
+			t.Fatal(err)
 		}
-		if res := p.Result(); res == nil || !res.StrictEquals(js.Null()) {
-			t.Fatalf("Measure() result = %v, want null", res)
+		if err := r.vm.Set("settled", func(call js.FunctionCall) js.Value {
+			done <- call.Argument(0)
+			return js.Undefined()
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.vm.RunString("p.then(settled)"); err != nil {
+			t.Fatal(err)
 		}
 		return core.View{}
 	})
+	select {
+	case got := <-done:
+		if got == nil || !got.StrictEquals(js.Null()) {
+			t.Fatalf("Measure() result = %v, want null", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Measure() promise did not settle")
+	}
 }
 
 // TestUnsettingScrollHorizontalClearsAxis checks that clearing a Scroll's
