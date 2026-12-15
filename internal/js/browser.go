@@ -255,8 +255,96 @@ func (r *Runtime) Close() {
 		r.turnEnter.Release()
 		r.turnLeave.Release()
 	}
-	r.frame.Call("remove")
 	r.funcs, r.objects, r.protos = map[int]func(this, target sjs.Value, args []sjs.Value) sjs.Value{}, map[int]any{}, map[reflect.Type]sjs.Value{}
+	removeFrame(r.frame)
+}
+
+// drawableCanvas returns the first connected HTML-in-Canvas drawable stage in doc.
+func drawableCanvas(doc sjs.Value) sjs.Value {
+	if !doc.Truthy() || doc.Get("querySelector").Type() != sjs.TypeFunction {
+		return sjs.Undefined()
+	}
+	return doc.Call("querySelector", `canvas[content="drawable"]`)
+}
+
+// removeFrame detaches a hidden realm or sandbox iframe from the document.
+//
+// In Chrome 159+, detaching an <iframe> synchronously while an HTML-in-Canvas
+// glass stage (<canvas content="drawable">) is mounted in the document hangs
+// the renderer process (for example during nsgotest teardown, where the app
+// scope disposes before the web surface tears down its glass stage). When no
+// drawable canvas stage is mounted, detach synchronously; otherwise wait until
+// it leaves the document and a browser task settles before removing the iframe.
+func removeFrame(frame sjs.Value) {
+	if !frame.Truthy() {
+		return
+	}
+	doc := sjs.Global().Get("document")
+	if !drawableCanvas(doc).Truthy() {
+		frame.Call("remove")
+		return
+	}
+	deferRemoveFrame(doc, frame)
+}
+
+func deferRemoveFrame(doc, frame sjs.Value) {
+	g := sjs.Global()
+	moCtor := g.Get("MutationObserver")
+	root := doc.Get("documentElement")
+	if !moCtor.Truthy() || !root.Truthy() {
+		return
+	}
+	var obs sjs.Value
+	var onMut, onTimer sjs.Func
+	cleanup := func() {
+		if obs.Truthy() {
+			obs.Call("disconnect")
+			obs = sjs.Undefined()
+		}
+		if !onMut.IsUndefined() {
+			onMut.Release()
+			onMut = sjs.Func{}
+		}
+		if !onTimer.IsUndefined() {
+			onTimer.Release()
+			onTimer = sjs.Func{}
+		}
+	}
+	schedule := func() {
+		if !frame.Get("isConnected").Bool() {
+			cleanup()
+			return
+		}
+		if !onTimer.IsUndefined() {
+			return
+		}
+		onTimer = sjs.FuncOf(func(sjs.Value, []sjs.Value) any {
+			if !drawableCanvas(doc).Truthy() {
+				if frame.Get("isConnected").Bool() {
+					frame.Call("remove")
+				}
+				cleanup()
+				return nil
+			}
+			onTimer.Release()
+			onTimer = sjs.Func{}
+			return nil
+		})
+		g.Call("setTimeout", onTimer, 50)
+	}
+	onMut = sjs.FuncOf(func(sjs.Value, []sjs.Value) any {
+		if !drawableCanvas(doc).Truthy() {
+			schedule()
+		}
+		return nil
+	})
+	obs = moCtor.New(onMut)
+	obs.Call("observe", root, map[string]any{
+		"childList":       true,
+		"subtree":         true,
+		"attributes":      true,
+		"attributeFilter": []any{"content"},
+	})
 }
 
 // SetEntry sets what runs a call of a Go function that JS makes when Go

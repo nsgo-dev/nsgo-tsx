@@ -154,7 +154,7 @@ func (c *IsolatedChannel) Close() {
 		c.onMessageFn.Release()
 	}
 	if frame.Truthy() {
-		frame.Call("remove")
+		removeFrame(frame)
 	}
 }
 
