@@ -39,6 +39,7 @@ var serviceExports = []export{
 	{"Sensors", (*runtime).sensors},
 	{"Purchases", (*runtime).purchases},
 	{"UrlScheme", (*runtime).urlScheme},
+	fn("registerFont", (*runtime).registerFont),
 	fn("openUrl", func(r *runtime, call js.FunctionCall) js.Value {
 		p, resolve, reject := r.newPromise()
 		u := arg(call, 0).String()
@@ -654,10 +655,10 @@ func (r *runtime) nativeComponent(call js.FunctionCall) js.Value {
 	return r.faceComponent(name, f)
 }
 
-// registerFont is `registerFont(base64)`, which a compiled font import
+// registerFontImport is `registerFont(base64)`, which a compiled font import
 // calls as its module runs: the font registered with the platform before
 // the app mounts, so its first frame shows it (Scope.RegisterFont).
-func (r *runtime) registerFont(call js.FunctionCall) js.Value {
+func (r *runtime) registerFontImport(call js.FunctionCall) js.Value {
 	data, err := base64.StdEncoding.DecodeString(arg(call, 0).String())
 	if err == nil {
 		_, err = r.cx.RegisterFont(data)

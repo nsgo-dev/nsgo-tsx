@@ -611,25 +611,7 @@ func (r *runtime) fetch(call js.FunctionCall) js.Value {
 	var ctx context.Context
 	var cancel context.CancelFunc
 	r.cx.Run(func() { ctx, cancel = context.WithCancel(r.cx.Context()) })
-	if r.sandbox != nil && r.sandbox.caps {
-		opts.check = func(u, m string) error {
-			// A redirect arrives on the worker. Ask on the graph's goroutine, under this runtime's scope and its host's grants.
-			checked := make(chan error, 1)
-			r.cx.Post(func() {
-				if err := ctx.Err(); err != nil {
-					checked <- err
-					return
-				}
-				checked <- r.checkAccess(core.AccessRequest{Permission: core.AccessNetwork, Resource: u, Method: m})
-			})
-			select {
-			case err := <-checked:
-				return err
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-		}
-	}
+	opts.check = r.fetchCheck(ctx)
 	finished := false
 	// The answer runs under the deadline of what sent the request, and not at all once that passed (deadline.go).
 	resume := r.resumer()
@@ -682,6 +664,31 @@ type fetchOptions struct {
 	fetcher  Fetcher
 	check    func(url, method string) error
 	body     int
+}
+
+// fetchCheck is the check of each redirect's URL and method for a
+// sandboxed fetch: a redirect arrives on the worker, so it asks on the
+// graph's goroutine, under this runtime's scope and its host's grants.
+func (r *runtime) fetchCheck(ctx context.Context) func(u, m string) error {
+	if r.sandbox == nil || !r.sandbox.caps {
+		return nil
+	}
+	return func(u, m string) error {
+		checked := make(chan error, 1)
+		r.cx.Post(func() {
+			if err := ctx.Err(); err != nil {
+				checked <- err
+				return
+			}
+			checked <- r.checkAccess(core.AccessRequest{Permission: core.AccessNetwork, Resource: u, Method: m})
+		})
+		select {
+		case err := <-checked:
+			return err
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 }
 
 // fetchAllowed is the refusal of a sandbox's fetch: a file on the device,

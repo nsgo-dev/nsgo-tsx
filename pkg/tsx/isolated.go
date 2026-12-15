@@ -927,24 +927,7 @@ func (b *isolatedBridge) handleFetch(msg map[string]any, dl *deadline, ownerID i
 	r.cx.Run(func() { ctx, cancel = context.WithCancel(r.cx.Context()) })
 	b.fetchCancels[fetchID] = cancel
 
-	if r.sandbox.caps {
-		opts.check = func(u, m string) error {
-			checked := make(chan error, 1)
-			r.cx.Post(func() {
-				if err := ctx.Err(); err != nil {
-					checked <- err
-					return
-				}
-				checked <- r.checkAccess(core.AccessRequest{Permission: core.AccessNetwork, Resource: u, Method: m})
-			})
-			select {
-			case err := <-checked:
-				return err
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-		}
-	}
+	opts.check = r.fetchCheck(ctx)
 
 	finished := false
 	asset, shipped := r.assets[target]

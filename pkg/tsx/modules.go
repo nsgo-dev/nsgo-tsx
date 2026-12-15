@@ -70,7 +70,7 @@ var moduleTable = map[string][]export{
 	"nsgo:rt": {
 		fn("list", (*runtime).list),
 		fn("setup", (*runtime).setup),
-		fn("registerFont", (*runtime).registerFont),
+		fn("registerFont", (*runtime).registerFontImport),
 		fn("registerAsset", (*runtime).registerAsset),
 		fn("element", (*runtime).element),
 		fn("text", (*runtime).textNode),
