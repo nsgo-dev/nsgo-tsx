@@ -406,6 +406,19 @@ func TestEachCountsLateBuiltRowsOnce(t *testing.T) {
 	}
 }
 
+// TestEachBuildsALateRowAtAFullQuota checks a row built late under a quota its live nodes fill exactly: the placeholder's count goes before the row's comes, so building the row does not pass the quota.
+func TestEachBuildsALateRowAtAFullQuota(t *testing.T) {
+	// The view holding the each and 100 rows (32 built, 68 placeholders).
+	d := newEachDocWithLimit(t, eachPrelude, 101)
+	d.build(40)
+	if err := d.r.stoppedErr(); err != nil {
+		t.Fatalf("the runtime stopped building a row at a full quota of 101: %v", err)
+	}
+	if got := d.r.sandbox.nodes; got != 101 {
+		t.Errorf("the runtime counted %d nodes, want 101", got)
+	}
+}
+
 // TestEachCountsWaitingRowsOutOfTheListOnce checks the node quota of waiting
 // rows the list drops: disposeRow takes each placeholder's count back once,
 // through the row's own scope.

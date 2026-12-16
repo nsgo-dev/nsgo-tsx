@@ -20,6 +20,31 @@ function App() {
 }
 mount(App);`
 
+// eachOfFreshItemsSource is a 40-row unkeyed <Each> whose list gives new
+// objects on every read, in a view that does not cull, so core asks for every
+// row past the eager ones at once.
+const eachOfFreshItemsSource = `import { mount, Text, View } from "nsgo";
+const counts = Object.fromEntries(Array.from({ length: 40 }, (_, i) => ["k" + i, i]));
+function App() {
+	return <View>
+		<Each of={Object.entries(counts)}>{(e) => <Text testID={e()[0]}>{e()[0]}</Text>}</Each>
+	</View>;
+}
+mount(App);`
+
+// TestEachOfFreshItemsSettles checks that a row built late does not read the
+// list again: a list of new objects on every read would match no row, rebuild
+// them all and leave new placeholders, which would build and repeat.
+func TestEachOfFreshItemsSettles(t *testing.T) {
+	app := run(t, eachOfFreshItemsSource, nsgotest.Size(1280, 800))
+	app.Settle()
+	for _, id := range []string{"k0", "k31", "k32", "k39"} {
+		if got := len(app.QueryMounted("id:" + id)); got != 1 {
+			t.Errorf("row %s has %d views, want 1", id, got)
+		}
+	}
+}
+
 // TestEachInScrollShowsARowBuiltLater checks a row left as a placeholder: it
 // shows in order, with what it rendered, once scrolling brings it near.
 func TestEachInScrollShowsARowBuiltLater(t *testing.T) {

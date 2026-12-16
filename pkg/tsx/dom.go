@@ -781,10 +781,9 @@ func (r *runtime) each(call js.FunctionCall) js.Value {
 	home := r.cx.Child()
 	e := &each{render: render, version: core.NewSignal(r.cx, 0)}
 	var rows []*row
-	m := eager(core.NewMemoFunc(r.cx, func() js.Value {
-		e.version.Get()
+	// The rows follow the list alone: a row built late bumps the version, which shows its output without reading the list again, as a list of new objects on every read would match no row and rebuild them all.
+	matched := eager(core.NewMemoFunc(r.cx, func() []*row {
 		items := r.arrayItems(r.call(list))
-		var outputs []any
 		home.Run(func() {
 			byKey := map[any][]*row{}
 			for _, row := range slices.Backward(rows) {
@@ -836,11 +835,16 @@ func (r *runtime) each(call js.FunctionCall) js.Value {
 				}
 			}
 			rows = next
-			outputs = make([]any, len(rows))
-			for i, w := range rows {
-				outputs[i] = w.output
-			}
 		})
+		return rows
+	}, nil))
+	m := eager(core.NewMemoFunc(r.cx, func() js.Value {
+		shown := matched.Get()
+		e.version.Get()
+		outputs := make([]any, len(shown))
+		for i, w := range shown {
+			outputs[i] = w.output
+		}
 		return r.vm.NewArray(outputs...)
 	}, nil))
 	return r.accessor(m.Get)
@@ -870,10 +874,11 @@ func (r *runtime) buildRow(w *row) {
 	}
 	w.item = core.NewSignalFunc(r.cx, wt.item, strictEquals)
 	w.index = core.NewSignalFunc(r.cx, wt.index, strictEquals)
+	// The placeholder's count goes before the row's nodes come, so a quota the live nodes fill holds the row that replaces it.
+	wt.uncount()
 	w.scope.Run(func() {
 		w.output = r.call(wt.each.render, r.accessor(w.item.Get), r.accessor(w.index.Get))
 	})
-	wt.uncount()
 	r.dropPlaceholder(w)
 	wt.each.version.Update(func(n int) int { return n + 1 })
 }
