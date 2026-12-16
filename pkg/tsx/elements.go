@@ -392,16 +392,14 @@ type listRows struct {
 	row     func(cx *core.Scope, row core.ListRow) core.Node
 }
 
-// listItems is a list's items array as the list saw it: its length is the row
-// count, and a row's item is read from the array when it shows.
+// listItems is a list's items array as the list saw it: its length is the row count, and a row's item is read from the array when it shows, once: read holds the items read, so a row's item is the same value every time the list asks while the array is the same, which an item that is its own key needs.
 type listItems struct {
 	array *js.Object
 	count int
+	read  map[int]js.Value
 }
 
-// listRows reads each, keyExtractor and rowType, a row rendered by
-// children(item, index) per cell. The array is read as the list asks: its
-// length is the row count and a row's item is read as the row shows.
+// listRows reads each, keyExtractor and rowType, a row rendered by children(item, index) per cell. The array is read as the list asks: its length is the row count and a row's item is read as the row shows.
 func (r *runtime) listRows(p *props) listRows {
 	items := core.NewMemoFunc(r.cx, func() listItems {
 		v := p.get("each")
@@ -409,15 +407,28 @@ func (r *runtime) listRows(p *props) listRows {
 			return listItems{}
 		}
 		o := v.(*js.Object)
-		return listItems{array: o, count: max(int(o.Get("length").ToInteger()), 0)}
+		return listItems{array: o, count: max(int(o.Get("length").ToInteger()), 0), read: map[int]js.Value{}}
 	}, nil)
 	count := func() int { return items.Get().count }
-	item := func(i int) js.Value {
+	// itemAt is row i's item, and false for a row past the count, or past the array's end where it shrank in place, which has no item: a list shrinks by a new array, and one shrunk in place shows only the items it had read.
+	itemAt := func(i int) (js.Value, bool) {
 		it := items.Get()
 		if i < 0 || i >= it.count {
-			return js.Undefined()
+			return js.Undefined(), false
 		}
-		return it.array.Index(i)
+		if v, ok := it.read[i]; ok {
+			return v, true
+		}
+		v := it.array.Index(i)
+		if js.IsUndefined(v) && i >= int(it.array.Get("length").ToInteger()) {
+			return v, false
+		}
+		it.read[i] = v
+		return v, true
+	}
+	item := func(i int) js.Value {
+		v, _ := itemAt(i)
+		return v
 	}
 	key := func(i int) any { return keyOf(item(i)) }
 	if h := p.handler("keyExtractor"); h != nil {
@@ -430,13 +441,11 @@ func (r *runtime) listRows(p *props) listRows {
 	row := func(cx *core.Scope, row core.ListRow) core.Node {
 		render := p.peek("children")
 		index := r.accessor(func() js.Value { return r.vm.ToValue(row.Index()) })
-		// A row the list is about to take away keeps its last item, as
-		// its bindings may read it once more as the items shrink, also
-		// when the array shrank in place.
+		// A row the list is about to take away keeps its last item, as its bindings may read it once more as the items shrink, also when the array shrank in place.
 		last := js.Undefined()
 		it := r.accessor(func() js.Value {
-			if i := row.Index(); i >= 0 && i < count() && i < int(items.Get().array.Get("length").ToInteger()) {
-				last = item(i)
+			if v, ok := itemAt(row.Index()); ok {
+				last = v
 			}
 			return last
 		})

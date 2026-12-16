@@ -127,6 +127,29 @@ mount(App);`)
 	app.WaitFor("text:row 0!", time.Second)
 }
 
+// A base list of objects without keyExtractor keys each row by its item, so
+// the row a tap chose stays chosen: reading a row's item twice gives the
+// same item while the array is the same.
+func TestBaseListKeepsATappedRowOfObjectsChosen(t *testing.T) {
+	app := run(t, `import { mount, Text } from "nsgo";
+import { List } from "nsgo/base";
+const fruits = [{ name: "Apple" }, { name: "Banana" }, { name: "Cherry" }];
+function App() {
+	return <List each={fruits} tapSelects defaultSelected={[]} rowLabel={(f) => f.name} estimatedItemSize={30} style={{ height: 300 }}>
+		{(f) => <Text>{() => f().name}</Text>}
+	</List>;
+}
+mount(App);`)
+	app.Press("label:Banana")
+	app.Settle()
+	if !app.Find("label:Banana").Props.Selected {
+		t.Fatal("the tapped row is not chosen")
+	}
+	if app.Find("label:Apple").Props.Selected {
+		t.Fatal("a row the tap left is chosen")
+	}
+}
+
 func atoi(t *testing.T, s string) int {
 	t.Helper()
 	n, err := strconv.Atoi(s)
