@@ -12,7 +12,7 @@ require (
 	github.com/andybalholm/brotli v1.3.0
 	github.com/evanw/esbuild v0.28.2
 	github.com/go-sourcemap/sourcemap v2.1.4+incompatible
-	github.com/nsgo-dev/nsgo v0.6.1-nightly.20261215.0.20261215150852-a39d433189ef
+	github.com/nsgo-dev/nsgo v0.6.1-nightly.20261215.0.20261216011704-1c9ca1f5b325
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/image v0.49.0
 	golang.org/x/net v0.64.0
@@ -50,5 +50,3 @@ require (
 	golang.org/x/xerrors v0.0.0-20240903120638-7835f813f4da // indirect
 	rsc.io/qr v0.2.0 // indirect
 )
-
-replace github.com/nsgo-dev/nsgo => github.com/carvalab/nsgo v0.6.1-nightly.20261215.0.20261215165215-65d107445264
