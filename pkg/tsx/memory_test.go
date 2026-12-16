@@ -104,7 +104,10 @@ func TestSandboxMemoryIgnoresTheHostsAllocations(t *testing.T) {
 	}
 }
 
+// TestSandboxMemoryDefaultLimitsStopBulkGrowth stops bulk growth at the default Limits.Memory. The call budget is raised so a slow runner reaches the memory limit before the default 2 s Call budget (flatMap took 2.08 s on a hosted macOS runner).
 func TestSandboxMemoryDefaultLimitsStopBulkGrowth(t *testing.T) {
+	limits := tsx.DefaultLimits
+	limits.Call = 30 * time.Second
 	for name, body := range map[string]string{
 		"flat":    `new Array(1e4).fill(new Array(1e4).fill(0)).flat().length;`,
 		"flatMap": `new Array(1e4).fill(0).flatMap(() => new Array(1e4).fill(0)).length;`,
@@ -113,7 +116,7 @@ func TestSandboxMemoryDefaultLimitsStopBulkGrowth(t *testing.T) {
 		"replace": `let s = "xx"; for (;;) s = s.replace(/x/g, s);`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			app, failed := memoryAppWithLimits(t, body, tsx.DefaultLimits)
+			app, failed := memoryAppWithLimits(t, body, limits)
 			app.Press("id:go")
 			stoppedAtMemory(t, *failed)
 		})
