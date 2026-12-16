@@ -18,8 +18,10 @@ func (r *runtime) registerFont(call js.FunctionCall) js.Value {
 	p, resolve, reject := r.newPromise()
 	source := arg(call, 0)
 	if target, ok := source.Export().(string); ok {
+		// The font registers under the deadline of what called registerFont, and not at all once that passed, as fetch's answer does (deadline.go): registering changes how the whole process draws text.
+		resume := r.resumer()
 		r.fetchFont(target, func(data []byte, err error) {
-			r.settleFont(resolve, reject, data, err)
+			resume(func() { r.settleFont(resolve, reject, data, err) })
 		})
 		return r.vm.ToValue(p)
 	}
