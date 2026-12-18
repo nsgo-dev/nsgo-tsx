@@ -68,7 +68,10 @@ mount(App);
 				Current: "1.0",
 				Version: "1.1",
 				URL:     "https://example.com/hello/1.1",
-				Notes:   "• Faster startup",
+				Releases: []core.UpdateRelease{{
+					Version: "1.1",
+					Notes:   []core.UpdateNotes{{Text: "• Faster startup"}},
+				}},
 			}
 		}
 		app.Press("id:check")
@@ -263,7 +266,7 @@ mount(App);
 		}
 		app.Press("id:checks-on")
 		app.Update = func(bool) core.UpdateCheck {
-			return core.UpdateCheck{Managed: core.UpdaterSelf, Version: "2.0", Notes: "shiny"}
+			return core.UpdateCheck{Managed: core.UpdaterSelf, Version: "2.0", Releases: []core.UpdateRelease{{Version: "2.0", Notes: []core.UpdateNotes{{Text: "shiny"}}}}}
 		}
 		app.Press("id:daily")
 		wantTS := app.Clock.WallTime().Truncate(time.Second).UnixMilli()
@@ -273,8 +276,10 @@ mount(App);
 		}
 	})
 
-	t.Run("native_preferences_macos_and_non_macos", func(t *testing.T) {
-		app := nsgotest.Start(t, tsx.App("App.tsx", code),
+	t.Run("native_preferences_and_installing_copies", func(t *testing.T) {
+		// A host that keeps its own preferences takes the checks choice and
+		// downloads nothing itself, so automatic downloads stay off.
+		host := nsgotest.Start(t, tsx.App("App.tsx", code),
 			nsgotest.UpdaterState(core.UpdaterState{
 				Managed:           core.UpdaterSelf,
 				NativePreferences: true,
@@ -282,30 +287,28 @@ mount(App);
 				Phase:             core.UpdateDownloading,
 				Loaded:            50,
 				Total:             200,
-			}),
-			nsgotest.Environment(core.Environment{OS: core.OSMacOS}))
-		if got := app.Find("id:state").Text; got != "self|null|true|false|null|null|null|downloading|50|200|0.25" {
-			t.Fatalf("macos initial = %q", got)
+			}))
+		if got := host.Find("id:state").Text; got != "self|null|true|false|null|null|null|downloading|50|200|0.25" {
+			t.Fatalf("host initial = %q", got)
 		}
-		app.Press("id:checks-off")
-		app.Press("id:dl-on")
-		if got := app.Find("id:state").Text; got != "self|null|false|true|null|null|null|downloading|50|200|0.25" {
-			t.Fatalf("macos updated = %q", got)
+		host.Press("id:checks-off")
+		host.Press("id:dl-on")
+		if got := host.Find("id:state").Text; got != "self|null|false|false|null|null|null|downloading|50|200|0.25" {
+			t.Fatalf("host updated = %q", got)
 		}
 
-		// On non-macOS, setAutomaticDownloads is a no-op; also verify installing phase.
+		// A Windows copy installs its own updates, so it keeps the choice.
 		win := nsgotest.Start(t, tsx.App("App.tsx", code),
 			nsgotest.UpdaterState(core.UpdaterState{
-				Managed:           core.UpdaterSelf,
-				NativePreferences: true,
-				AutomaticChecks:   true,
-				Phase:             core.UpdateInstalling,
-				Loaded:            200,
-				Total:             200,
+				Managed:         core.UpdaterSelf,
+				AutomaticChecks: true,
+				Phase:           core.UpdateInstalling,
+				Loaded:          200,
+				Total:           200,
 			}),
 			nsgotest.Environment(core.Environment{OS: core.OSWindows}))
 		win.Press("id:dl-on")
-		if got := win.Find("id:state").Text; got != "self|null|true|false|null|null|null|installing|200|200|1" {
+		if got := win.Find("id:state").Text; got != "self|null|true|true|null|null|null|installing|200|200|1" {
 			t.Fatalf("windows dl-on = %q", got)
 		}
 	})
