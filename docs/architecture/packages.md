@@ -26,11 +26,13 @@ How an app delivers TSX it downloads: the package format, keys, certificates, re
   `View.Export` (`ViewOptions` to `Sandboxed`) runs the whole bundle, then replaces the root its entry mounted with the named export called as a component, under an owner of its own and in the same runtime, so the same capabilities, Grant and limits hold it; its props are the host's `Props` copied through JSON, so the bundle never holds a Go value of the host's or shares them with another view. Verifying hashes the whole package, so hosts call it off the engine's goroutine. `examples/plugins` does all of this, with tests on every target, the web included.
 - **Tooling.** The TSX plugin's commands, `nsgo tsx keygen`, `certify`, `publish`, `verify`, `manifest`, `verify-manifest` and `revoke` ([commands](#commands)).
 
-  Its keys share their text form with update keys (`updater/updatekey`), so a key either prints reads in both, but each signs only its own: `nsgo keygen` prints update keys, `nsgo tsx keygen` packages'.
+  Its keys share their text form with Ed25519 update keys (`updater/updatekey`), so a key either prints reads in both, but each signs only its own: `nsgo keygen` prints update keys, `nsgo tsx keygen` packages'.
 
 Applications can sign their own JSON documents with `nsgopkg.SignDocument` and verify them with `Signed.Open`, the envelope certificates and revocation lists use (`keys.go`): the body's exact JSON bytes in base64, so no canonical form is needed, the signer's key ID, which only picks the key, and an Ed25519 signature over the context, a zero byte and the body's SHA-256. An app's contexts start with `app:` and hold no zero byte, which none of NSGo's three does, so neither passes for the other.
 
-`Open` decodes strictly and trusts exactly the keys it is given; a key of the wrong length verifies nothing rather than panicking in `ed25519.Verify`. Apps that sign documents with certified release keys can verify the certificate with `Certificate.Verify`, check its app and time scope with `CertificateInfo.Covers`, verify standalone lists with `Revocations.Verify`, and enforce a `Trust`'s revocation lists and freshness policy with `Trust.CheckKey` and `Trust.CheckDigest`. Unlike packages and revocation lists, a document carries no build or sequence a `Trust` keeps, so refusing an older one is the app's, from its body.
+`Open` decodes strictly and trusts exactly the keys it is given; a key of the wrong length verifies nothing rather than panicking in `ed25519.Verify`.
+
+Apps that sign their own documents with certified release keys run the certificate, scope and revocation checks `Trust.Verify` runs, which the package exports for them. Unlike packages and revocation lists, a document carries no build or sequence a `Trust` keeps, so refusing an older one is the app's, from its body.
 
 ## OTA updates
 
