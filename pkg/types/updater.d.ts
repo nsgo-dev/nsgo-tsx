@@ -5,7 +5,7 @@
 /** Who updates this installed copy, without contacting an update feed. */
 export type UpdaterManaged = "unavailable" | "self" | "page" | "development" | "channel" | "store";
 
-/** What an in-app update is doing on Linux and Android. */
+/** What an in-app update is doing on Linux, Windows, macOS and Android. */
 export type UpdatePhase = "idle" | "downloading" | "installing";
 
 /** How this copy updates. `store` names its installer when `managed` is `"store"`. */
@@ -16,9 +16,10 @@ export interface UpdaterCapability {
 
 /**
  * The updater's latest knowledge. Reading `status()` inside a reactive
- * expression or effect tracks changes. `automaticDownloads` is supported only
- * by Sparkle on macOS. `phase`, `loaded`, `total` and `fraction` follow an
- * in-app update that downloads and installs on Linux and Android.
+ * expression or effect tracks changes. `automaticDownloads` is false for
+ * copies that download nothing themselves. `phase`, `loaded`, `total` and
+ * `fraction` follow an in-app update that downloads and installs on Linux,
+ * Windows, macOS and Android.
  */
 export interface UpdaterState {
   capability: UpdaterCapability;
@@ -26,9 +27,9 @@ export interface UpdaterState {
   automaticDownloads: boolean;
   /** The release channel the user opted into, such as `"beta"`, or null for the default stream. */
   channel: string | null;
-  /** The newer version reported by the platform updater, or null when none is known. */
+  /** The newer version the last check found, or null when none is known. */
   available: string | null;
-  /** Release notes for `available`, or null when none were reported. */
+  /** Markdown release notes for `available` in the app's language, or null when none were reported or they wait in a file the release manifest pins. */
   notes: string | null;
   /** Time of the last check in milliseconds since the Unix epoch, or null if none. */
   lastCheck: number | null;
@@ -80,12 +81,13 @@ export declare function status(): UpdaterState;
 export declare function setAutomaticChecks(on: boolean): void;
 
 /**
- * Persists Sparkle's automatic-downloads setting on macOS, as Go's
- * `updater.SetAutomaticDownloads` does. Does nothing on other platforms.
+ * Persists whether a background check downloads what it finds without asking,
+ * to install as the app quits (Android offers to install it), as Go's
+ * `updater.SetAutomaticDownloads` does. Copies that download nothing ignore it.
  */
 export declare function setAutomaticDownloads(on: boolean): void;
 
 /**
- * Persists the release channel the user opts into, such as `"beta"`, or null for the default stream, as Go's `updater.SetChannel` does: checks then also offer the appcast's items of that `sparkle:channel`. A name other than letters, digits, periods, hyphens and underscores, as `nsgo build`'s `-release-channel` takes, is logged and ignored.
+ * Persists the release channel the user opts into, such as `"beta"`, or null for the default stream, as Go's `updater.SetChannel` does: checks then also offer the release manifest's releases on that channel. Copies without release channels ignore it. A name other than letters, digits, periods, hyphens and underscores, as `nsgo build`'s `-release-channel` takes, is logged and ignored.
  */
 export declare function setChannel(name: string | null): void;

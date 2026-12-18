@@ -1228,10 +1228,10 @@ func (r *runner) updaterStateOption(o *js.Object) core.UpdaterState {
 		state.AutomaticDownloads = v.ToBoolean()
 	}
 	if v := get("available"); v != nil {
-		state.Available = v.String()
-	}
-	if v := get("notes"); v != nil {
-		state.Notes = v.String()
+		state.Releases = []core.UpdateRelease{{Version: v.String()}}
+		if v := get("notes"); v != nil {
+			state.Releases[0].Notes = []core.UpdateNotes{{Text: v.String()}}
+		}
 	}
 	if v := get("lastCheck"); v != nil {
 		if d, ok := v.Export().(time.Time); ok {
@@ -1280,11 +1280,14 @@ func (r *runner) updateCheckResult(res js.Value) core.UpdateCheck {
 	if v := get("url"); v != nil {
 		c.URL = v.String()
 	}
-	if v := get("notes"); v != nil {
-		c.Notes = v.String()
-	}
 	if v := get("error"); v != nil {
 		c.Err = errors.New(v.String())
+	}
+	if c.Version != "" {
+		c.Releases = []core.UpdateRelease{{Version: c.Version, Page: c.URL}}
+		if v := get("notes"); v != nil {
+			c.Releases[0].Notes = []core.UpdateNotes{{Text: v.String()}}
+		}
 	}
 	return c
 }

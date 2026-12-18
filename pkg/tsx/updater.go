@@ -63,8 +63,8 @@ func (r *runtime) updaterStatus(_ js.FunctionCall) js.Value {
 	_ = o.Set("automaticChecks", st.AutomaticChecks)
 	_ = o.Set("automaticDownloads", st.AutomaticDownloads)
 	_ = o.Set("channel", r.nullableString(st.Channel))
-	_ = o.Set("available", r.nullableString(st.Available))
-	_ = o.Set("notes", r.nullableString(st.Notes))
+	_ = o.Set("available", r.nullableString(st.Available.Version))
+	_ = o.Set("notes", r.nullableString(st.Available.Notes.Markdown))
 	if st.LastCheck.IsZero() {
 		_ = o.Set("lastCheck", js.Null())
 	} else {

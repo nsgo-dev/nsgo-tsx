@@ -55,8 +55,8 @@ test("checks for updates and handles available, up-to-date, restart and error re
 
 test("tracks updater preferences and daily schedule", async () => {
   const app = await open("Updater.tsx", {
-    platform: "macos",
-    updater: { managed: "self", nativePreferences: true, automaticChecks: true },
+    platform: "linux",
+    updater: { managed: "self", automaticChecks: true },
   });
   await app.press("id:auto-off");
   expect(app.value("id:status")).toBe("false:false:none:none:idle");
