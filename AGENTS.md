@@ -32,7 +32,7 @@ Run `go tool nsgo check` and `go tool nsgo test` from the repository root, never
 - Keep each document within its budget (16 KiB for a README or a subject, 12 KiB for `ARCHITECTURE.md`, 4 KiB for this file); check size after editing and trim when over.
 - Keep `docs/public/<lang>/`, the guides for app authors, current with the code; `en/` and `zh/` mirror each other, and the other languages follow them.
 - Record user-visible outcomes as one-clause bullets crediting PR authors (`(#12 by @alice)`) in a kebab-case fragment under [`changelog.d/`](changelog.d/README.md) with Keep a Changelog `###` headings, never in `CHANGELOG.md`.
-- At release time, integrate `changelog.d/` into `CHANGELOG.md`, and remove the published section once its GitHub Release is live.
+- At release time, rewrite `CHANGELOG.md` from `changelog.d/` for the new version; it keeps only that release, and GitHub Releases hold the history.
 - Track planned work and gaps in GitHub Issues, never a roadmap file.
 - Keep `README.md` at the root and its translations under `docs/readme/` (`docs/readme/README.zh-CN.md` and any other `docs/readme/README.<lang>.md`) equivalent; everything else, including code comments, is English.
 - Keep documentation on the code branch and reconcile it during merges.
