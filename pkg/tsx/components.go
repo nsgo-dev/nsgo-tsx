@@ -118,6 +118,85 @@ func (r *runtime) errorBoundary(call js.FunctionCall) js.Value {
 	return n.value()
 }
 
+// loadingBoundary tracks active first loads of resources created under a
+// <Loading> boundary. Once all initial loads settle, the boundary reveals its
+// children permanently.
+type loadingBoundary struct {
+	owner    *core.Scope
+	pending  int
+	building bool
+	settled  bool
+	onReveal func()
+}
+
+func (b *loadingBoundary) inc() {
+	if b.settled || b.owner.Disposed() {
+		return
+	}
+	b.pending++
+}
+
+func (b *loadingBoundary) dec() {
+	if b.pending > 0 {
+		b.pending--
+	}
+	if !b.building && !b.settled && b.pending == 0 && !b.owner.Disposed() {
+		b.settled = true
+		if b.onReveal != nil {
+			b.onReveal()
+		}
+	}
+}
+
+var loadingKey = core.NewKey[*loadingBoundary]("loading", nil)
+
+// loading is `Loading({ fallback, children })`: builds children immediately
+// under a loading boundary context (detached while fallback is shown) so
+// resources start loading at once, shows fallback while any resource created
+// under it without initialValue is in its first load, and keeps children
+// visible once revealed.
+func (r *runtime) loading(call js.FunctionCall) js.Value {
+	props, _ := arg(call, 0).(*js.Object)
+	outer := &node{r: r, kind: kindRegion, elem: r.newCoreElement(r.cx, nil)}
+	contentOwner := r.cx.Child()
+	b := &loadingBoundary{owner: contentOwner, building: true}
+	var content *node
+	contentOwner.Run(func() {
+		loadingKey.Provide(contentOwner, b)
+		content = &node{r: r, kind: kindRegion, elem: r.newCoreElement(r.cx, nil)}
+		if props != nil {
+			r.insertValue(content, r.accessor(func() js.Value { return props.Get("children") }), nil)
+		}
+	})
+	b.building = false
+	if b.pending == 0 {
+		b.settled = true
+		r.insertBefore(outer, content, nil)
+		return outer.value()
+	}
+	fallbackOwner := r.cx.Child()
+	var fallback *node
+	fallbackOwner.Run(func() {
+		fallback = &node{r: r, kind: kindRegion, elem: r.newCoreElement(r.cx, nil)}
+		if props != nil {
+			r.insertValue(fallback, r.accessor(func() js.Value { return props.Get("fallback") }), nil)
+		}
+	})
+	r.insertBefore(outer, fallback, nil)
+	revealed := core.NewSignal(r.cx, false)
+	b.onReveal = func() { revealed.Set(true) }
+	r.cx.RenderEffect(func() {
+		if !revealed.Get() || fallback == nil || contentOwner.Disposed() {
+			return
+		}
+		r.removeChild(outer, fallback)
+		fallbackOwner.Dispose()
+		fallback = nil
+		r.insertBefore(outer, content, nil)
+	})
+	return outer.value()
+}
+
 // thrown is what JS threw that err carries, else err's message as an
 // Error.
 func (r *runtime) thrown(err error) js.Value {

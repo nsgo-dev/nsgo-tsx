@@ -1657,7 +1657,7 @@ func isComponentExport(mod, name string) bool {
 	case "nsgo":
 		switch name {
 		case "View", "Text", "Scroll", "Image", "Overlay", "WebView", "Video", "List", "Canvas",
-			"Shader", "ShaderEffect", "ShaderTransition", "ScreenEffect", "ScreenTransition", "ErrorBoundary":
+			"Shader", "ShaderEffect", "ShaderTransition", "ScreenEffect", "ScreenTransition", "ErrorBoundary", "Loading":
 			return true
 		}
 	case "nsgo/base":

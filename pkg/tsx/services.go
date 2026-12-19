@@ -427,36 +427,67 @@ func (r *runtime) resource(call js.FunctionCall) js.Value {
 	if isFunction(arg(call, 1)) {
 		source, fetcher, options = arg(call, 0), arg(call, 1), arg(call, 2)
 	}
+	return r.newResource(source, fetcher, options, false)
+}
+
+// newResource implements both resource() (tracked=false) and async computed()
+// (tracked=true, running fetcher inside a RenderEffect so reads before the
+// first await re-trigger the load).
+func (r *runtime) newResource(source, fetcher, options js.Value, tracked bool) js.Value {
 	opt := r.options(options)
 	initial := opt.get("initialValue")
 	if initial == nil {
 		initial = js.Undefined()
 	}
+	hasInitial := !js.IsUndefined(initial)
 	value := core.NewSignalFunc(r.cx, initial, strictEquals)
 	state := core.NewSignal(r.cx, "unresolved")
-	if defined(initial) {
+	if hasInitial {
 		state.Set("ready")
 	}
 	errv := core.NewSignalFunc[js.Value](r.cx, js.Undefined(), strictEquals)
+	boundary := loadingKey.Use(r.cx)
+	loadingFirst := false
+	firstLoadDone := hasInitial
+	startFirst := func() {
+		if boundary != nil && !firstLoadDone && !loadingFirst {
+			loadingFirst = true
+			boundary.inc()
+		}
+	}
+	finishFirst := func() {
+		if loadingFirst {
+			loadingFirst = false
+			firstLoadDone = true
+			boundary.dec()
+		}
+	}
 	var run int
 	var abort js.Value
-	load := func(src js.Value, refetching bool) {
-		run++
-		mine := run
-		if abort != nil {
-			r.call2(r.vm.ToObject(abort).Get("abort"), abort)
-		}
-		ctl, _ := r.vm.New(r.vm.Get("AbortController"))
-		abort = ctl
-		info := r.vm.NewObject()
-		_ = info.Set("signal", ctl.Get("signal"))
-		_ = info.Set("refetching", refetching)
-		// A load over a value refreshes it; without one it is pending.
-		if defined(value.GetUntracked()) {
-			state.Set("refreshing")
-		} else {
-			state.Set("pending")
-		}
+	load := func(src js.Value, refetching, track bool) {
+		var mine int
+		var ctl *js.Object
+		var info *js.Object
+		core.Untracked(r.cx, func() bool {
+			run++
+			mine = run
+			if abort != nil {
+				r.call2(r.vm.ToObject(abort).Get("abort"), abort)
+			}
+			ctl, _ = r.vm.New(r.vm.Get("AbortController"))
+			abort = ctl
+			info = r.vm.NewObject()
+			_ = info.Set("signal", ctl.Get("signal"))
+			_ = info.Set("refetching", refetching)
+			// A load over a value refreshes it; without one it is pending.
+			if v := value.GetUntracked(); v != nil && !js.IsUndefined(v) {
+				state.Set("refreshing")
+			} else {
+				state.Set("pending")
+			}
+			startFirst()
+			return true
+		})
 		settle := func(v js.Value, failed bool) {
 			if mine != run {
 				return
@@ -469,15 +500,22 @@ func (r *runtime) resource(call js.FunctionCall) js.Value {
 				if failed {
 					errv.Set(v)
 					state.Set("errored")
-					return
+				} else {
+					errv.Set(js.Undefined())
+					value.Set(v)
+					state.Set("ready")
 				}
-				errv.Set(js.Undefined())
-				value.Set(v)
-				state.Set("ready")
+				finishFirst()
 			})
 		}
 		var res js.Value
 		var thrown js.Value
+		invoke := func() js.Value {
+			if src == nil {
+				return r.call(fetcher, info)
+			}
+			return r.call(fetcher, src, info)
+		}
 		func() {
 			defer func() {
 				if x := recover(); x != nil {
@@ -488,29 +526,36 @@ func (r *runtime) resource(call js.FunctionCall) js.Value {
 					panic(x)
 				}
 			}()
-			if src == nil {
-				res = r.call(fetcher, info)
+			if track {
+				res = invoke()
 			} else {
-				res = r.call(fetcher, src, info)
+				res = core.Untracked(r.cx, invoke)
 			}
 		}()
-		if thrown != nil {
-			settle(thrown, true)
-			return
-		}
-		if p, ok := res.Export().(*js.Promise); ok {
-			then := r.vm.ToObject(r.vm.ToValue(p)).Get("then")
-			r.call2(then, r.vm.ToValue(p),
-				r.function(func(c js.FunctionCall) js.Value { settle(arg(c, 0), false); return js.Undefined() }),
-				r.function(func(c js.FunctionCall) js.Value { settle(arg(c, 0), true); return js.Undefined() }))
-			return
-		}
-		settle(res, false)
+		core.Untracked(r.cx, func() bool {
+			if thrown != nil {
+				settle(thrown, true)
+				return true
+			}
+			if o, ok := res.(*js.Object); ok {
+				if then := o.Get("then"); isFunction(then) {
+					r.call2(then, o,
+						r.function(func(c js.FunctionCall) js.Value { settle(arg(c, 0), false); return js.Undefined() }),
+						r.function(func(c js.FunctionCall) js.Value { settle(arg(c, 0), true); return js.Undefined() }))
+					return true
+				}
+			}
+			settle(res, false)
+			return true
+		})
 	}
 	var current js.Value
-	if source == nil {
-		core.Untracked(r.cx, func() bool { load(nil, false); return true })
-	} else {
+	switch {
+	case tracked:
+		r.cx.RenderEffect(func() { load(nil, false, true) })
+	case source == nil:
+		load(nil, false, false)
+	default:
 		r.cx.RenderEffect(func() {
 			src := source
 			if isFunction(source) {
@@ -520,7 +565,7 @@ func (r *runtime) resource(call js.FunctionCall) js.Value {
 			if !defined(src) || (isBool(src) && !src.ToBoolean()) {
 				return
 			}
-			core.Untracked(r.cx, func() bool { load(src, false); return true })
+			load(src, false, false)
 		})
 	}
 	// It reads the latest value, failed or not, as NSH's does: error()
@@ -533,10 +578,10 @@ func (r *runtime) resource(call js.FunctionCall) js.Value {
 	_ = read.Set("error", r.function(func(js.FunctionCall) js.Value { return errv.Get() }))
 	_ = read.Set("state", r.function(func(js.FunctionCall) js.Value { return r.vm.ToValue(state.Get()) }))
 	_ = read.Set("refetch", r.function(func(js.FunctionCall) js.Value {
-		if source == nil {
-			load(nil, true)
-		} else if defined(current) {
-			load(current, true)
+		if tracked || source == nil {
+			load(nil, true, false)
+		} else if defined(current) && !(isBool(current) && !current.ToBoolean()) {
+			load(current, true, false)
 		}
 		return js.Undefined()
 	}))
@@ -548,14 +593,17 @@ func (r *runtime) resource(call js.FunctionCall) js.Value {
 			abort = nil
 			r.call2(r.vm.ToObject(ctl).Get("abort"), ctl)
 		}
+		finishFirst()
 	})
 	_ = read.Set("mutate", r.function(func(c js.FunctionCall) js.Value {
 		v := arg(c, 0)
 		run++
+		firstLoadDone = true
 		r.cx.Batch(func() {
 			value.Set(v)
 			errv.Set(js.Undefined())
 			state.Set("ready")
+			finishFirst()
 		})
 		return v
 	}))
