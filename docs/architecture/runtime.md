@@ -84,7 +84,7 @@ An icon prop takes a name `ui.Icons` gave or an SVG document. An app lists the L
 
 ### Modules
 
-- `nsgo`: reactive primitives, `mount`, `context`, `split`, `ErrorBoundary`, `resource`, host and shader elements, environment/theme accessors, animations, gestures, Canvas 2D, platform services (`Keyboard`, `Storage`, `Permissions`, etc.), `nativeComponent` and `host`.
+- `nsgo`: reactive primitives, `mount`, `context`, `split`, `ErrorBoundary`, `Loading`, `resource`, host and shader elements, environment/theme accessors, animations, gestures, Canvas 2D, platform services (`Keyboard`, `Storage`, `Permissions`, etc.), `nativeComponent` and `host`.
 - `host` reaches the embedding app through the [host channel](https://github.com/nsgo-dev/nsgo/blob/main/docs/architecture/embedding.md#the-host-channel): `call` (a promise of the handler's answer), `post`, `on` and `params`.
 - Web APIs (`web.js` over Go's `net/http`, UTF-8, base64 and URL parsing): `fetch`, `URL`, `TextEncoder`/`TextDecoder`, `AbortController`, `Event`/`EventTarget`, `Blob`/`File`/`FormData`, streams, `structuredClone`, `atob`/`btoa` and `performance`.
 

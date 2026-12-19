@@ -32,6 +32,7 @@
   const _btoa = btoa.bind(globalThis);
   const _Reflect = Reflect;
   const _Symbol = Symbol;
+  const _toStringTag = _Symbol.toStringTag;
   const _JSON = JSON;
   const _Math = Math;
   const _Number = Number;
@@ -458,7 +459,104 @@
     return read;
   }
 
+  function isAsyncFunction(fn) {
+    return typeof fn === "function" && fn[_toStringTag] === "AsyncFunction";
+  }
+
+  function createLinkedSignal(fn, options) {
+    const eq = makeEquals(options);
+    let runs = 0;
+    let hasLocal = false;
+    let localRun = 0;
+    let localVal = undefined;
+    const version = createSignal(0);
+
+    const srcOwner = createOwner(currentOwner, false);
+    const srcComp = {
+      owner: srcOwner,
+      fn: () => {
+        runs++;
+        return { run: runs, value: fn() };
+      },
+      deps: new _Set(),
+      isMemo: true,
+      isEffect: false,
+      initialized: false,
+      value: undefined,
+      equals: null,
+      signal: { subs: new _Set() },
+    };
+    srcOwner.cleanups.push(() => cleanupDeps(srcComp));
+    runComputation(srcComp);
+
+    const valOwner = createOwner(currentOwner, false);
+    const valComp = {
+      owner: valOwner,
+      fn: () => {
+        version();
+        if (currentListener) {
+          srcComp.signal.subs.add(currentListener);
+          currentListener.deps.add(srcComp.signal);
+        }
+        const src = srcComp.value;
+        if (hasLocal && localRun === src.run) {
+          return localVal;
+        }
+        return src.value;
+      },
+      deps: new _Set(),
+      isMemo: true,
+      isEffect: false,
+      initialized: false,
+      value: undefined,
+      equals: eq,
+      signal: { subs: new _Set() },
+    };
+    valOwner.cleanups.push(() => cleanupDeps(valComp));
+    runComputation(valComp);
+
+    function sync() {
+      if (pendingComputations && pendingComputations.has(srcComp)) {
+        pendingComputations.delete(srcComp);
+        runComputation(srcComp);
+      }
+      if (pendingComputations && pendingComputations.has(valComp)) {
+        pendingComputations.delete(valComp);
+        runComputation(valComp);
+      }
+    }
+
+    function read() {
+      sync();
+      if (currentListener) {
+        valComp.signal.subs.add(currentListener);
+        currentListener.deps.add(valComp.signal);
+      }
+      return valComp.value;
+    }
+    read.set = function (v) {
+      if (pendingComputations && pendingComputations.has(srcComp)) {
+        pendingComputations.delete(srcComp);
+        runComputation(srcComp);
+      }
+      localVal = v;
+      localRun = srcComp.value.run;
+      hasLocal = true;
+      version.update((n) => n + 1);
+      return v;
+    };
+    read.update = function (updater) {
+      sync();
+      const v = updater(valComp.value);
+      return read.set(v);
+    };
+    return read;
+  }
+
   function createComputed(fn, options) {
+    if (isAsyncFunction(fn)) {
+      return makeResource(null, fn, options, true);
+    }
     const owner = createOwner(currentOwner, false);
     const comp = {
       owner,
@@ -1128,6 +1226,87 @@
     return region;
   }
 
+  const LOADING_CTX = _Symbol("nsgo.loading");
+
+  function currentLoadingBoundary() {
+    let cur = currentOwner;
+    while (cur) {
+      if (cur.contexts && cur.contexts.has(LOADING_CTX)) {
+        return cur.contexts.get(LOADING_CTX);
+      }
+      cur = cur.parent;
+    }
+    return null;
+  }
+
+  function Loading(props) {
+    const outerId = nextNodeId++;
+    const outer = makeVNode(outerId, "region");
+    emit({ op: "region", id: outerId, scopeId: currentHostScopeId() });
+
+    const contentOwner = createOwner(currentOwner, true);
+    const boundary = {
+      owner: contentOwner,
+      pending: 0,
+      building: true,
+      settled: false,
+      onReveal: null,
+      inc() {
+        if (this.settled || this.owner.disposed) return;
+        this.pending++;
+      },
+      dec() {
+        if (this.pending > 0) this.pending--;
+        if (!this.building && !this.settled && this.pending === 0 && !this.owner.disposed) {
+          this.settled = true;
+          if (this.onReveal) this.onReveal();
+        }
+      },
+    };
+    contentOwner.contexts = new _Map();
+    contentOwner.contexts.set(LOADING_CTX, boundary);
+
+    const contentId = nextNodeId++;
+    const content = makeVNode(contentId, "region");
+    emit({ op: "region", id: contentId, scopeId: ensureHostScope(contentOwner) });
+
+    runWithOwner(contentOwner, () => {
+      if (props && typeof props === "object") {
+        insertValue(content, () => props.children, null);
+      }
+    });
+    boundary.building = false;
+
+    if (boundary.pending === 0) {
+      boundary.settled = true;
+      insertBeforeVNode(outer, content, null);
+      return outer;
+    }
+
+    const fallbackOwner = createOwner(currentOwner, true);
+    const fallbackId = nextNodeId++;
+    let fallback = makeVNode(fallbackId, "region");
+    emit({ op: "region", id: fallbackId, scopeId: ensureHostScope(fallbackOwner) });
+    runWithOwner(fallbackOwner, () => {
+      if (props && typeof props === "object") {
+        insertValue(fallback, () => props.fallback, null);
+      }
+    });
+    insertBeforeVNode(outer, fallback, null);
+
+    const revealed = createSignal(false);
+    boundary.onReveal = () => revealed.set(true);
+    createRenderEffect(() => {
+      if (!revealed() || !fallback || contentOwner.disposed) return;
+      removeChildVNode(outer, fallback);
+      disposeOwner(fallbackOwner);
+      fallback = null;
+      insertBeforeVNode(outer, content, null);
+    });
+
+    return outer;
+  }
+
   function createResource(a, b, c) {
     let source = null,
       fetcher = a,
@@ -1137,21 +1316,46 @@
       fetcher = b;
       options = c;
     }
+    return makeResource(source, fetcher, options, false);
+  }
+
+  function makeResource(source, fetcher, options, tracked) {
     const initial = options && "initialValue" in options ? options.initialValue : undefined;
+    const hasInitial = initial !== undefined;
     const value = createSignal(initial);
-    const state = createSignal(initial !== undefined ? "ready" : "unresolved");
+    const state = createSignal(hasInitial ? "ready" : "unresolved");
     const errSig = createSignal(undefined);
+    const boundary = currentLoadingBoundary();
+    let loadingFirst = false;
+    let firstLoadDone = hasInitial;
+    function startFirst() {
+      if (boundary && !firstLoadDone && !loadingFirst) {
+        loadingFirst = true;
+        boundary.inc();
+      }
+    }
+    function finishFirst() {
+      if (loadingFirst) {
+        loadingFirst = false;
+        firstLoadDone = true;
+        boundary.dec();
+      }
+    }
     let run = 0;
     let abort = null;
     let current = undefined;
 
-    function load(src, refetching) {
-      const mine = ++run;
-      if (abort) abort.abort();
-      const ctl = new globalThis.AbortController();
-      abort = ctl;
-      const info = { signal: ctl.signal, refetching };
-      state.set(value() !== undefined ? "refreshing" : "pending");
+    function load(src, refetching, track) {
+      let mine, ctl, info;
+      runUntracked(() => {
+        mine = ++run;
+        if (abort) abort.abort();
+        ctl = new globalThis.AbortController();
+        abort = ctl;
+        info = { signal: ctl.signal, refetching };
+        state.set(value() !== undefined ? "refreshing" : "pending");
+        startFirst();
+      });
       function settle(v, failed) {
         if (mine !== run) return;
         if (abort === ctl) abort = null;
@@ -1164,33 +1368,45 @@
             value.set(v);
             state.set("ready");
           }
+          finishFirst();
         });
       }
       let res;
+      let failed = false;
+      let thrown;
       try {
-        res = source === null ? fetcher(info) : fetcher(src, info);
+        const invoke = () => (src === null ? fetcher(info) : fetcher(src, info));
+        res = track ? invoke() : runUntracked(invoke);
       } catch (e) {
-        settle(e, true);
-        return;
+        failed = true;
+        thrown = e;
       }
-      if (res && typeof res.then === "function") {
-        res.then(
-          (v) => settle(v, false),
-          (e) => settle(e, true)
-        );
-      } else {
-        settle(res, false);
-      }
+      runUntracked(() => {
+        if (failed) {
+          settle(thrown, true);
+          return;
+        }
+        if (res && typeof res.then === "function") {
+          res.then(
+            (v) => settle(v, false),
+            (e) => settle(e, true)
+          );
+        } else {
+          settle(res, false);
+        }
+      });
     }
 
-    if (source === null) {
-      runUntracked(() => load(null, false));
+    if (tracked) {
+      createRenderEffect(() => load(null, false, true));
+    } else if (source === null) {
+      load(null, false, false);
     } else {
       createRenderEffect(() => {
         const src = typeof source === "function" ? source() : source;
         current = src;
         if (src === undefined || src === null || src === false) return;
-        runUntracked(() => load(src, false));
+        load(src, false, false);
       });
     }
     registerCleanup(() => {
@@ -1200,6 +1416,7 @@
         abort = null;
         ctl.abort();
       }
+      finishFirst();
     });
     const read = () => value();
     read.loading = () => {
@@ -1209,15 +1426,17 @@
     read.error = () => errSig();
     read.state = () => state();
     read.refetch = () => {
-      if (source === null) load(null, true);
-      else if (current !== undefined) load(current, true);
+      if (tracked || source === null) load(null, true, false);
+      else if (current !== undefined && current !== null && current !== false) load(current, true, false);
     };
     read.mutate = (v) => {
       run++;
+      firstLoadDone = true;
       runBatch(() => {
         value.set(v);
         errSig.set(undefined);
         state.set("ready");
+        finishFirst();
       });
       return v;
     };
@@ -1749,6 +1968,8 @@
     switch (name) {
       case "signal":
         return createSignal;
+      case "linkedSignal":
+        return createLinkedSignal;
       case "computed":
         return createComputed;
       case "effect":
@@ -1763,6 +1984,8 @@
         return createContext;
       case "ErrorBoundary":
         return ErrorBoundary;
+      case "Loading":
+        return Loading;
       case "split":
         return splitFn;
       case "resource":

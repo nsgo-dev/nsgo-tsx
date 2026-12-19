@@ -35,6 +35,7 @@ mount(Counter);
 
 - Call `count()` to read a signal inside JSX, `computed` or `effect`; pass `{count}` or `{count()}` in JSX text.
 - Update with `count.set(next)` or `count.update((n) => n + 1)`.
+- Use `linkedSignal(() => ...)` for writable derived state whose local `set`/`update` holds until any signal read by its function changes.
 - Group multiple updates into one reactive flush with `batch(() => { ... })`.
 - Read a signal without subscribing to it using `untracked(() => count())`.
 - Register teardown logic inside a component or effect with `cleanup(() => { ... })`.
@@ -139,7 +140,8 @@ function ShortcutRecorder() {
 ## Share state and load async data
 
 - **Context.** Create a typed context with `const Theme = context("light")`, provide it with `<Theme.Provider value="dark">...</Theme.Provider>` and read it anywhere below by calling `Theme()`.
-- **Async resources.** Use `resource(source, fetcher)` to load async data into reactive state (`data()`, `data.loading()`, `data.error()`, `data.refetch()`).
+- **Async resources.** Use `computed(async (info) => ...)` (re-running whenever signals read before the first `await` change) or `resource(source, fetcher)` to load async data into reactive state (`data()`, `data.loading()`, `data.state()`, `data.error()`, `data.refetch()`, `data.mutate()`).
+- **Loading boundaries.** Wrap a subtree in `<Loading fallback={...}>` to show `fallback` while resources created under it without `initialValue` finish their first load, then keep children shown across subsequent refreshes.
 - **Error boundaries.** Wrap a subtree in `<ErrorBoundary fallback={(err, reset) => ...}>` to catch render errors and offer recovery.
 
 ## Import images, fonts and JSON

@@ -159,6 +159,9 @@ type runtime struct {
 	// noNetwork says fetch answers data: and asset: URLs locally and fails
 	// network requests (NewTestRuntime).
 	noNetwork bool
+	// toStringTag is the realm's Symbol.toStringTag, captured before user code
+	// runs to detect async functions without invoking them.
+	toStringTag *js.Symbol
 }
 
 // continuations restores the owner of a promise reaction and runs it untracked, even if a different call settled the promise.
@@ -222,6 +225,9 @@ func newRuntimeWith(cx *core.Scope, noNetwork bool) *runtime {
 	started.Store(true)
 	r := &runtime{vm: js.New(), cx: cx, modules: map[string]*js.Object{}, warned: map[string]bool{}, origin: cx.Now(), noNetwork: noNetwork}
 	r.text = core.NewSignalFunc(cx, newTranslationState(catalogsKey.Use(cx)), nil)
+	if sym, ok := r.vm.Get("Symbol").(*js.Object); ok {
+		r.toStringTag, _ = sym.Get("toStringTag").(*js.Symbol)
+	}
 	r.root = &node{r: r, kind: kindRegion, elem: core.NewElement(cx, nil)}
 	r.vm.SetFieldNameMapper(js.UncapFieldNameMapper())
 	// Date reads the app's clock, a test's manual one included.

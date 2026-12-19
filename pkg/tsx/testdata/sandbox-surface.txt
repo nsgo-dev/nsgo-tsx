@@ -66,6 +66,7 @@ nsgo.LayoutAnimation.easeInEaseOut
 nsgo.LayoutAnimation.linear
 nsgo.LayoutAnimation.spring
 nsgo.List
+nsgo.Loading
 nsgo.Notifications
 nsgo.Notifications.canSchedule
 nsgo.Notifications.close
@@ -163,6 +164,7 @@ nsgo.keymap
 nsgo.keymap.bind
 nsgo.keymap.label
 nsgo.lifecycle
+nsgo.linkedSignal
 nsgo.locale
 nsgo.motions
 nsgo.motions.bob

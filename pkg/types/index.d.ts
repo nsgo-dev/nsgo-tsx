@@ -22,6 +22,9 @@ export type Component<P = {}> = (props: P) => JSX.Element;
 
 export declare function signal<T>(value: T, options?: SignalOptions<T>): Signal<T>;
 export declare function signal<T = undefined>(): Signal<T | undefined>;
+export declare function linkedSignal<T>(fn: () => T, options?: SignalOptions<T>): Signal<T>;
+export declare function computed<T>(fn: (info: ResourceInfo) => Promise<T>, options: ResourceOptions<T> & { initialValue: T }): InitializedResource<T>;
+export declare function computed<T>(fn: (info: ResourceInfo) => Promise<T>, options?: ResourceOptions<T>): Resource<T>;
 export declare function computed<T>(fn: (previous: T | undefined) => T, options?: SignalOptions<T>): Accessor<T>;
 export declare function effect(fn: () => void | (() => void)): void;
 export declare function batch<T>(fn: () => T): T;
@@ -31,6 +34,7 @@ export declare function context<T>(defaultValue: T): Context<T>;
 export declare function mount<P extends object>(app: Component<P>, props?: P): () => void;
 export declare function split<T extends object, K extends readonly (keyof T)[]>(props: T, keys: K): [Pick<T, K[number]>, Omit<T, K[number]>];
 export declare function ErrorBoundary(props: { fallback: JSX.Element | ((error: unknown, reset: () => void) => JSX.Element); children?: JSX.Element }): JSX.Element;
+export declare function Loading(props: { fallback?: JSX.Element; children?: JSX.Element }): JSX.Element;
 
 export type ResourceState = "unresolved" | "pending" | "ready" | "refreshing" | "errored";
 export interface ResourceInfo { signal: AbortSignal; refetching: boolean }

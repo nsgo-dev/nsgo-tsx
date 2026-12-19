@@ -35,6 +35,7 @@ mount(Counter);
 
 - 在 JSX、`computed` 或 `effect` 中调用 `count()` 读取信号；JSX 文本中写 `{count}` 或 `{count()}` 均可。
 - 通过 `count.set(next)` 或 `count.update((n) => n + 1)` 更新值。
+- 用 `linkedSignal(() => ...)` 创建可写派生信号，本地 `set`/`update` 会保持到其函数读取的源信号变化时再重置。
 - 用 `batch(() => { ... })` 将多次更新合并为一次响应式刷新。
 - 用 `untracked(() => count())` 读取信号而不建立依赖订阅。
 - 用 `cleanup(() => { ... })` 在组件或 `effect` 中注册清理回调。
@@ -139,7 +140,8 @@ function ShortcutRecorder() {
 ## 共享状态与异步数据
 
 - **上下文（Context）。** 用 `const Theme = context("light")` 定义带类型的上下文，通过 `<Theme.Provider value="dark">...</Theme.Provider>` 提供值，在任意下级组件中调用 `Theme()` 读取。
-- **异步资源（Resource）。** 用 `resource(source, fetcher)` 加载异步数据并获得响应式状态（`data()`、`data.loading()`、`data.error()`、`data.refetch()`）。
+- **异步资源（Resource）。** 用 `computed(async (info) => ...)`（在第一个 `await` 前读取的信号变化时自动重新加载）或 `resource(source, fetcher)` 加载异步数据并获得响应式状态（`data()`、`data.loading()`、`data.state()`、`data.error()`、`data.refetch()`、`data.mutate()`）。
+- **加载边界（Loading）。** 用 `<Loading fallback={...}>` 包裹子树，在其中未设 `initialValue` 的资源完成首次加载前显示 `fallback`，首次显示后后续刷新保持内容可见。
 - **错误边界（ErrorBoundary）。** 用 `<ErrorBoundary fallback={(err, reset) => ...}>` 包裹子树，捕获渲染异常并提供恢复入口。
 
 ## 导入图片、字体与 JSON

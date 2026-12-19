@@ -44,6 +44,7 @@ func init() {
 var moduleTable = map[string][]export{
 	"nsgo": {
 		fn("signal", (*runtime).signal),
+		fn("linkedSignal", (*runtime).linkedSignal),
 		fn("computed", (*runtime).computed),
 		fn("effect", (*runtime).effect),
 		fn("batch", (*runtime).batch),
@@ -52,6 +53,7 @@ var moduleTable = map[string][]export{
 		fn("mount", (*runtime).mount),
 		fn("context", (*runtime).context),
 		fn("ErrorBoundary", (*runtime).errorBoundary),
+		fn("Loading", (*runtime).loading),
 		script("split", splitProgram),
 		host("View", "view"),
 		host("Text", "text"),

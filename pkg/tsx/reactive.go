@@ -28,16 +28,54 @@ func (r *runtime) signal(call js.FunctionCall) js.Value {
 	return read
 }
 
+// linkedSignal is `linkedSignal(fn, options)`: a writable signal seeded by
+// fn whose set/update holds until a signal fn read changes.
+func (r *runtime) linkedSignal(call js.FunctionCall) js.Value {
+	fn := arg(call, 0)
+	l := core.NewLinkedSignalFunc(r.cx, func() js.Value { return r.call(fn) }, r.equals(arg(call, 1)))
+	l.GetUntracked()
+	read := r.function(func(js.FunctionCall) js.Value { return l.Get() })
+	_ = read.Set("set", r.function(func(call js.FunctionCall) js.Value {
+		v := arg(call, 0)
+		l.Set(v)
+		return v
+	}))
+	_ = read.Set("update", r.function(func(call js.FunctionCall) js.Value {
+		v := r.call(arg(call, 0), l.GetUntracked())
+		l.Set(v)
+		return v
+	}))
+	return read
+}
+
 // computed is `computed(fn, options)`: a function reading what fn
 // computes from its previous value, again when what it read changes.
+// When fn is an async function (fn[Symbol.toStringTag] === "AsyncFunction"),
+// it returns a tracked resource instead.
 func (r *runtime) computed(call js.FunctionCall) js.Value {
 	fn := arg(call, 0)
+	if r.isAsyncFunction(fn) {
+		return r.newResource(nil, fn, arg(call, 1), true)
+	}
 	prev := js.Undefined()
 	m := eager(core.NewMemoFunc(r.cx, func() js.Value {
 		prev = r.call(fn, prev)
 		return prev
 	}, r.equals(arg(call, 1))))
 	return r.accessor(m.Get)
+}
+
+func (r *runtime) isAsyncFunction(v js.Value) bool {
+	o, ok := v.(*js.Object)
+	if !ok || !isFunction(o) || r.toStringTag == nil {
+		return false
+	}
+	tag := o.GetSymbol(r.toStringTag)
+	if tag == nil || js.IsUndefined(tag) || js.IsNull(tag) {
+		return false
+	}
+	s, ok := tag.Export().(string)
+	return ok && s == "AsyncFunction"
 }
 
 // effect is `effect(fn)`: fn after rendering and again when what it read
