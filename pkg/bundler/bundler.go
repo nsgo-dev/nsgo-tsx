@@ -43,7 +43,11 @@ func CompileHot(fsys fs.FS, entry string) (string, error) { return build(fsys, e
 
 func build(fsys fs.FS, entry string, hot bool) (string, error) {
 	entry = path.Clean(entry)
-	plugins := []api.Plugin{appPlugin(fsys, hot, nil)}
+	aliases, err := loadPathAliases(fsys, entry)
+	if err != nil {
+		return "", err
+	}
+	plugins := []api.Plugin{appPlugin(fsys, hot, nil, aliases)}
 	entryPoint := entry
 	if hot {
 		// The entry is a module too, run again only when it changes.
@@ -201,8 +205,9 @@ func isNative(p string) bool {
 var sources = []string{".tsx", ".ts", ".jsx", ".js", ".mjs"}
 
 // appPlugin resolves and loads the app's modules from fsys, compiling
-// each one's JSX.
-func appPlugin(fsys fs.FS, hot bool, split *splitter) api.Plugin {
+// each one's JSX. aliases, when set, resolves a bare import a
+// tsconfig paths pattern names to one of the app's own files.
+func appPlugin(fsys fs.FS, hot bool, split *splitter, aliases *pathAliases) api.Plugin {
 	return api.Plugin{Name: "nsgo", Setup: func(b api.PluginBuild) {
 		b.OnResolve(api.OnResolveOptions{Filter: ".*"}, func(args api.OnResolveArgs) (api.OnResolveResult, error) {
 			if isNative(args.Path) {
@@ -216,11 +221,27 @@ func appPlugin(fsys fs.FS, hot bool, split *splitter) api.Plugin {
 				// A directory ("..") imports its index.
 				p = path.Join(path.Dir(args.Importer), args.Path)
 			case !strings.HasPrefix(args.Path, "/"):
+				// A tsconfig paths alias names one of the app's own
+				// files, when it resolves to one. NSGo's modules were
+				// answered above, so no alias remaps them.
+				if aliases != nil {
+					resolved, pattern, matched := aliases.resolve(fsys, args.Path)
+					if resolved != "" {
+						return api.OnResolveResult{Path: resolved, Namespace: "app"}, nil
+					}
+					// A specific alias that names no file is an error,
+					// not a require the runtime cannot answer. The
+					// catch-all "*" (a types mapping, say) falls
+					// through like any unmatched bare import.
+					if matched && pattern != "*" {
+						return api.OnResolveResult{}, fmt.Errorf("cannot find %q: no file for tsconfig paths pattern %q", args.Path, pattern)
+					}
+				}
 				// A bare specifier names a module the runtime serves:
 				// NSGo's, or one an app registered (tsx.Register).
 				return api.OnResolveResult{Path: args.Path, External: true}, nil
 			default:
-				return api.OnResolveResult{}, fmt.Errorf("cannot import %q: an app imports its own files by relative paths", args.Path)
+				return api.OnResolveResult{}, fmt.Errorf("cannot import %q: an app imports its own files by relative paths or tsconfig paths aliases", args.Path)
 			}
 			if resolved, ok := resolve(fsys, p); ok {
 				return api.OnResolveResult{Path: resolved, Namespace: "app"}, nil

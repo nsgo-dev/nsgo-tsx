@@ -29,7 +29,11 @@ import (
 // script, and chunks the scripts the runtime loads for them, by key.
 func CompileSplit(fsys fs.FS, entry string) (main string, chunks map[string]string, err error) {
 	entry = path.Clean(entry)
-	s := &splitter{fsys: fsys}
+	aliases, err := loadPathAliases(fsys, entry)
+	if err != nil {
+		return "", nil, err
+	}
+	s := &splitter{fsys: fsys, aliases: aliases}
 	main, inMain, err := s.build(entry, nil)
 	if err != nil {
 		return "", nil, err
@@ -60,8 +64,9 @@ func moduleKey(file string) string { return "app:" + file }
 
 // splitter is one split compile: the chunks' roots found so far.
 type splitter struct {
-	fsys  fs.FS
-	roots []string
+	fsys    fs.FS
+	aliases *pathAliases
+	roots   []string
 }
 
 const splitEntry = "nsgo:split-entry"
@@ -88,8 +93,19 @@ func (s *splitter) build(root string, shared map[string]bool) (string, map[strin
 				}
 				return api.OnResolveResult{}, nil
 			})
+			if s.aliases != nil {
+				b.OnResolve(api.OnResolveOptions{Filter: ".*", Namespace: "app"}, func(args api.OnResolveArgs) (api.OnResolveResult, error) {
+					if isNative(args.Path) {
+						return api.OnResolveResult{}, nil
+					}
+					if p, _, _ := s.aliases.resolve(s.fsys, args.Path); p != "" && shared[p] {
+						return api.OnResolveResult{Path: sharedPrefix + moduleKey(p), External: true}, nil
+					}
+					return api.OnResolveResult{}, nil
+				})
+			}
 		}
-	}}, appPlugin(s.fsys, false, s)}
+	}}, appPlugin(s.fsys, false, s, s.aliases)}
 	result := api.Build(api.BuildOptions{
 		EntryPoints: []string{splitEntry},
 		Bundle:      true,
@@ -150,12 +166,28 @@ func (s *splitter) splitImports(file, code string) (string, []insertion, error) 
 			continue
 		}
 		spec, err := strconv.Unquote(strings.ReplaceAll(code[m[2]:m[3]], "'", `"`))
-		if err != nil || !(strings.HasPrefix(spec, "./") || strings.HasPrefix(spec, "../")) {
+		if err != nil {
 			continue
 		}
-		p, ok := resolve(s.fsys, path.Join(path.Dir(file), spec))
+		var p string
+		var ok bool
+		switch {
+		case strings.HasPrefix(spec, "./") || strings.HasPrefix(spec, "../"):
+			p, ok = resolve(s.fsys, path.Join(path.Dir(file), spec))
+		case s.aliases != nil:
+			var pattern string
+			var matched bool
+			p, pattern, matched = s.aliases.resolve(s.fsys, spec)
+			ok = p != ""
+			if !ok && matched && pattern != "*" {
+				errs = append(errs, fmt.Errorf("%s: cannot find %q", file, spec))
+				continue
+			}
+		}
 		if !ok {
-			errs = append(errs, fmt.Errorf("%s: cannot find %q", file, spec))
+			if strings.HasPrefix(spec, "./") || strings.HasPrefix(spec, "../") {
+				errs = append(errs, fmt.Errorf("%s: cannot find %q", file, spec))
+			}
 			continue
 		}
 		if !slices.Contains(s.roots, p) {
