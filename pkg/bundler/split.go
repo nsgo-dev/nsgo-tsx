@@ -28,7 +28,7 @@ import (
 // does, but for its import()s of its own modules: main is the entry's
 // script, and chunks the scripts the runtime loads for them, by key.
 func CompileSplit(fsys fs.FS, entry string) (main string, chunks map[string]string, err error) {
-	entry = path.Clean(entry)
+	entry = cleanPath(entry)
 	aliases, err := loadPathAliases(fsys, entry)
 	if err != nil {
 		return "", nil, err
@@ -95,7 +95,7 @@ func (s *splitter) build(root string, shared map[string]bool) (string, map[strin
 			})
 			if s.aliases != nil {
 				b.OnResolve(api.OnResolveOptions{Filter: ".*", Namespace: "app"}, func(args api.OnResolveArgs) (api.OnResolveResult, error) {
-					if isNative(args.Path) {
+					if isNative(args.Path) || isRelative(args.Path) || strings.HasPrefix(args.Path, "/") {
 						return api.OnResolveResult{}, nil
 					}
 					if p, _, _ := s.aliases.resolve(s.fsys, args.Path); p != "" && shared[p] {
@@ -172,22 +172,28 @@ func (s *splitter) splitImports(file, code string) (string, []insertion, error) 
 		var p string
 		var ok bool
 		switch {
-		case strings.HasPrefix(spec, "./") || strings.HasPrefix(spec, "../"):
+		case isNative(spec):
+			continue
+		case isRelative(spec):
 			p, ok = resolve(s.fsys, path.Join(path.Dir(file), spec))
+			if !ok {
+				errs = append(errs, fmt.Errorf("%s: cannot find %q", file, spec))
+				continue
+			}
+		case strings.HasPrefix(spec, "/"):
+			errs = append(errs, fmt.Errorf("%s: cannot import %q: an app imports its own files by relative paths or tsconfig paths aliases", file, spec))
+			continue
 		case s.aliases != nil:
 			var pattern string
-			var matched bool
-			p, pattern, matched = s.aliases.resolve(s.fsys, spec)
+			var external bool
+			p, pattern, external = s.aliases.resolve(s.fsys, spec)
 			ok = p != ""
-			if !ok && matched && pattern != "*" {
-				errs = append(errs, fmt.Errorf("%s: cannot find %q", file, spec))
+			if !ok && pattern != "" && !external {
+				errs = append(errs, fmt.Errorf("%s: cannot find %q: no file for tsconfig paths pattern %q", file, spec, pattern))
 				continue
 			}
 		}
 		if !ok {
-			if strings.HasPrefix(spec, "./") || strings.HasPrefix(spec, "../") {
-				errs = append(errs, fmt.Errorf("%s: cannot find %q", file, spec))
-			}
 			continue
 		}
 		if !slices.Contains(s.roots, p) {

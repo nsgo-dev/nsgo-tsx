@@ -105,3 +105,19 @@ func main() { nsgo.Run(Root) }
 ```
 
 运行 `go tool nsgo dev` 或 `go tool nsgo check` 后，插件会在 `.nsgo/types` 中生成内置模块、主题令牌、静态资源以及已注册 Go API 的 TypeScript 类型声明。
+
+打包器也会解析 `tsconfig.json` 中的 `compilerOptions.paths` 路径别名（若直接用 `go run` 在启动时编译，需将 `tsconfig.json` 一并写入 `//go:embed`）。由于 TypeScript 会整体替换 `extends` 继承的 `paths`，添加自定义别名时请保留 `.nsgo/types` 映射：
+
+```json
+{
+  "extends": "./.nsgo/tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@app/*": ["./src/*"],
+      "nsgo": ["./.nsgo/types/nsgo/index.d.ts"],
+      "nsgo/*": ["./.nsgo/types/nsgo/*.d.ts"],
+      "*": ["./.nsgo/types/*.d.ts"]
+    }
+  }
+}
+```

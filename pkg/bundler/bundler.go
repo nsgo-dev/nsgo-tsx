@@ -42,7 +42,7 @@ func Compile(fsys fs.FS, entry string) (string, error) { return build(fsys, entr
 func CompileHot(fsys fs.FS, entry string) (string, error) { return build(fsys, entry, true) }
 
 func build(fsys fs.FS, entry string, hot bool) (string, error) {
-	entry = path.Clean(entry)
+	entry = cleanPath(entry)
 	aliases, err := loadPathAliases(fsys, entry)
 	if err != nil {
 		return "", err
@@ -201,6 +201,17 @@ func isNative(p string) bool {
 	return p == "nsgo" || strings.HasPrefix(p, "nsgo/") || strings.HasPrefix(p, "nsgo:")
 }
 
+// isRelative reports whether an import specifier is relative to the
+// importing module.
+func isRelative(p string) bool {
+	return p == "." || p == ".." || strings.HasPrefix(p, "./") || strings.HasPrefix(p, "../")
+}
+
+// cleanPath normalizes path separators to io/fs slashes and cleans p.
+func cleanPath(p string) string {
+	return path.Clean(strings.ReplaceAll(p, "\\", "/"))
+}
+
 // sources are the extensions a module's import may leave out, in order.
 var sources = []string{".tsx", ".ts", ".jsx", ".js", ".mjs"}
 
@@ -216,8 +227,8 @@ func appPlugin(fsys fs.FS, hot bool, split *splitter, aliases *pathAliases) api.
 			var p string
 			switch {
 			case args.Kind == api.ResolveEntryPoint:
-				p = path.Clean(args.Path)
-			case args.Path == "." || args.Path == ".." || strings.HasPrefix(args.Path, "./") || strings.HasPrefix(args.Path, "../"):
+				p = cleanPath(args.Path)
+			case isRelative(args.Path):
 				// A directory ("..") imports its index.
 				p = path.Join(path.Dir(args.Importer), args.Path)
 			case !strings.HasPrefix(args.Path, "/"):
@@ -225,15 +236,15 @@ func appPlugin(fsys fs.FS, hot bool, split *splitter, aliases *pathAliases) api.
 				// files, when it resolves to one. NSGo's modules were
 				// answered above, so no alias remaps them.
 				if aliases != nil {
-					resolved, pattern, matched := aliases.resolve(fsys, args.Path)
+					resolved, pattern, external := aliases.resolve(fsys, args.Path)
 					if resolved != "" {
 						return api.OnResolveResult{Path: resolved, Namespace: "app"}, nil
 					}
 					// A specific alias that names no file is an error,
 					// not a require the runtime cannot answer. The
-					// catch-all "*" (a types mapping, say) falls
+					// catch-all "*" or a .d.ts types mapping falls
 					// through like any unmatched bare import.
-					if matched && pattern != "*" {
+					if pattern != "" && !external {
 						return api.OnResolveResult{}, fmt.Errorf("cannot find %q: no file for tsconfig paths pattern %q", args.Path, pattern)
 					}
 				}
