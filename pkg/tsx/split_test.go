@@ -75,6 +75,47 @@ export function Screen() { return <Text testID="screen">{label} {taps()}</Text>;
 	}
 }
 
+// TestSplitBundlesShareStateAcrossPathAliases verifies that a module
+// imported relatively by the entry and by tsconfig paths alias in a
+// dynamically loaded chunk is bundled once and shares live state.
+func TestSplitBundlesShareStateAcrossPathAliases(t *testing.T) {
+	files := fstest.MapFS{
+		"tsconfig.json": {Data: []byte(`{"compilerOptions":{"paths":{"@app/*":["./src/*"]}}}`)},
+		"App.tsx": {Data: []byte(`import { mount, signal, Text, View } from "nsgo";
+import { taps } from "./src/state";
+const Screen = signal<null | (() => any)>(null);
+function open() { import("@app/screen").then((m) => Screen.set(() => m.Screen)); }
+mount(() => <View>
+  <Text testID="open" onPress={() => { taps.set(taps() + 1); open(); }}>open</Text>
+  {() => { const S = Screen(); return S ? <S /> : null; }}
+</View>);`)},
+		"src/state.ts": {Data: []byte(`import { signal } from "nsgo";
+export const taps = signal(0);`)},
+		"src/screen.tsx": {Data: []byte(`import { Text } from "nsgo";
+import { taps } from "@app/state";
+export function Screen() { return <Text testID="screen">aliased {taps()}</Text>; }`)},
+	}
+	main, chunks, err := bundler.CompileSplit(files, "App.tsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(chunks) != 1 || chunks["app:src/screen.tsx"] == "" {
+		t.Fatalf("chunks %v", keys(chunks))
+	}
+	if strings.Contains(chunks["app:src/screen.tsx"], "signal(0)") {
+		t.Error("the chunk duplicated the shared state module")
+	}
+	app := tsx.SplitApp("App.tsx", main, func(key string) (string, error) {
+		return chunks[key], nil
+	})
+	a := nsgotest.Start(t, app)
+	a.Press("id:open")
+	a.WaitFor("id:screen", 5*time.Second)
+	if got := a.Find("id:screen").Text; got != "aliased 1" {
+		t.Errorf("the screen shows %q, want %q", got, "aliased 1")
+	}
+}
+
 func keys(m map[string]string) []string {
 	var out []string
 	for k := range m {

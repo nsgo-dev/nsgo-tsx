@@ -146,7 +146,7 @@ function ShortcutRecorder() {
 
 ## Import images, fonts and JSON
 
-Import static files relative to your TSX module — the bundler embeds them automatically:
+Import static files by relative path or a `tsconfig.json` `paths` alias — the bundler embeds them automatically:
 
 ```tsx
 import logo from "./assets/logo.png";

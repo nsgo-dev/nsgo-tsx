@@ -13,7 +13,7 @@ How TSX becomes a bundle, ahead of time or as an app starts, and how the `nsgo` 
 - Tags and refs resolve through the module's scopes (`scope.go`), TypeScript's `declare`d names among them, as Oxc's scopes resolve them for NSH.
 - esbuild bundles the modules from an `fs.FS` into one script with its source map inline.
 
-  A bare import is a module the runtime serves (NSGo's, or one an app registered) and stays a `require`; an app imports its own files by relative paths or a `tsconfig.json` (else `jsconfig.json`) `paths` alias — exact keys first, then the longest `*` prefix, each candidate in turn, against `baseUrl` or the declaring config's directory — a directory's (`".."`) its index, and JSON.
+  An app imports its own files by relative paths or a `tsconfig.json` (or `jsconfig.json`) `paths` alias, a directory's (`".."`) its index, and JSON. Any other bare import names a module the runtime serves (NSGo's, which no alias remaps, or one an app registered) and stays a `require`.
 - An imported image becomes an `ImageAsset` (`{ url, size }`) with point dimensions read at compile time (`@2x` halved) and bytes inlined under `asset:/<path>` so images and `fetch` read it on every target.
 
   Density variants beside it (`logo@2x.png`) inline their `scales` and `variants` so `core` mounts the one matching the screen's pixel ratio (`ImageSource.Variants`).

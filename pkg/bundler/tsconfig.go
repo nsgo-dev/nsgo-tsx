@@ -1,6 +1,7 @@
 package bundler
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -25,6 +26,7 @@ type aliasPattern struct {
 	key            string
 	prefix, suffix string
 	hasStar        bool
+	declOnly       bool
 	subs           []string
 }
 
@@ -32,7 +34,7 @@ type aliasPattern struct {
 // entry or above it, as far as the root of fsys, and reads its paths.
 // Without one there are no aliases.
 func loadPathAliases(fsys fs.FS, entry string) (*pathAliases, error) {
-	dir := path.Dir(path.Clean(entry))
+	dir := path.Dir(cleanPath(entry))
 	for {
 		for _, name := range []string{"tsconfig.json", "jsconfig.json"} {
 			p := path.Join(dir, name)
@@ -47,20 +49,64 @@ func loadPathAliases(fsys fs.FS, entry string) (*pathAliases, error) {
 	}
 }
 
+type pathEntry struct {
+	key  string
+	subs []string
+}
+
+// orderedPaths decodes compilerOptions.paths while keeping JSON key
+// declaration order, so equal-length prefix patterns tie-break the same
+// way TypeScript's findBestPatternMatch does.
+type orderedPaths struct {
+	entries []pathEntry
+}
+
+func (o *orderedPaths) UnmarshalJSON(data []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	tok, err := dec.Token()
+	if err != nil {
+		return err
+	}
+	if d, ok := tok.(json.Delim); !ok || d != '{' {
+		return fmt.Errorf("compilerOptions.paths must be an object")
+	}
+	o.entries = []pathEntry{}
+	for dec.More() {
+		kt, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		key := kt.(string)
+		var subs []string
+		if err := dec.Decode(&subs); err != nil {
+			return fmt.Errorf("paths[%q]: %w", key, err)
+		}
+		if i := slices.IndexFunc(o.entries, func(e pathEntry) bool { return e.key == key }); i >= 0 {
+			o.entries[i].subs = subs
+		} else {
+			o.entries = append(o.entries, pathEntry{key: key, subs: subs})
+		}
+	}
+	_, err = dec.Token()
+	return err
+}
+
 // tsconfigSettings is the merged compilerOptions.paths and .baseUrl,
 // each with the directory of the config that declared it, so a relative
 // value inherited through extends keeps resolving where it was written.
 type tsconfigSettings struct {
-	paths      map[string][]string
+	paths      []pathEntry
 	pathsDir   string
+	pathsFile  string
+	hasPaths   bool
 	baseURL    string
 	baseURLDir string
 	hasBaseURL bool
 }
 
 func (s *tsconfigSettings) merge(o tsconfigSettings) {
-	if o.paths != nil {
-		s.paths, s.pathsDir = o.paths, o.pathsDir
+	if o.hasPaths {
+		s.paths, s.pathsDir, s.pathsFile, s.hasPaths = o.paths, o.pathsDir, o.pathsFile, true
 	}
 	if o.hasBaseURL {
 		s.baseURL, s.baseURLDir, s.hasBaseURL = o.baseURL, o.baseURLDir, true
@@ -70,8 +116,8 @@ func (s *tsconfigSettings) merge(o tsconfigSettings) {
 type tsconfigFile struct {
 	Extends         json.RawMessage `json:"extends"`
 	CompilerOptions *struct {
-		BaseURL *string              `json:"baseUrl"`
-		Paths   *map[string][]string `json:"paths"`
+		BaseURL *string       `json:"baseUrl"`
+		Paths   *orderedPaths `json:"paths"`
 	} `json:"compilerOptions"`
 }
 
@@ -81,32 +127,48 @@ type tsconfigFile struct {
 // and absent from a fresh checkout, and its absence must not fail a
 // build that worked before aliases were read. A cycle is an error.
 func loadTsconfig(fsys fs.FS, file string) (*pathAliases, error) {
-	s, err := readTsconfig(fsys, path.Clean(file), nil)
+	s, err := readTsconfig(fsys, cleanPath(file), nil)
 	if err != nil {
 		return nil, err
 	}
-	if s.paths == nil {
+	if !s.hasPaths {
 		return nil, nil
 	}
 	base := s.pathsDir
 	if s.hasBaseURL {
-		if strings.HasPrefix(s.baseURL, "/") {
-			base = path.Clean(strings.TrimPrefix(s.baseURL, "/"))
+		baseURL := strings.ReplaceAll(s.baseURL, "\\", "/")
+		if strings.HasPrefix(baseURL, "/") {
+			base = path.Clean(strings.TrimLeft(baseURL, "/"))
 		} else {
-			base = path.Join(s.baseURLDir, s.baseURL)
+			base = path.Join(s.baseURLDir, baseURL)
 		}
 	}
 	a := &pathAliases{base: base}
-	for key, subs := range s.paths {
-		p := aliasPattern{key: key, subs: slices.DeleteFunc(slices.Clone(subs), func(v string) bool { return v == "" })}
-		if i := strings.IndexByte(key, '*'); i >= 0 {
+	for _, entry := range s.paths {
+		if strings.Count(entry.key, "*") > 1 {
+			return nil, fmt.Errorf("%s: paths pattern %q can have at most one '*'", s.pathsFile, entry.key)
+		}
+		var subs []string
+		for _, sub := range entry.subs {
+			if sub == "" {
+				continue
+			}
+			if strings.Count(sub, "*") > 1 {
+				return nil, fmt.Errorf("%s: substitution %q for paths pattern %q can have at most one '*'", s.pathsFile, sub, entry.key)
+			}
+			subs = append(subs, strings.ReplaceAll(sub, "\\", "/"))
+		}
+		p := aliasPattern{
+			key:      entry.key,
+			subs:     subs,
+			declOnly: len(subs) > 0 && !slices.ContainsFunc(subs, func(v string) bool { return !isDecl(v) }),
+		}
+		if i := strings.IndexByte(entry.key, '*'); i >= 0 {
 			p.hasStar = true
-			p.prefix, p.suffix = key[:i], key[i+1:]
+			p.prefix, p.suffix = entry.key[:i], entry.key[i+1:]
 		}
 		a.patterns = append(a.patterns, p)
 	}
-	// Deterministic scan; candidates picks the best match regardless.
-	slices.SortFunc(a.patterns, func(x, y aliasPattern) int { return strings.Compare(x.key, y.key) })
 	if len(a.patterns) == 0 {
 		return nil, nil
 	}
@@ -145,7 +207,7 @@ func readTsconfig(fsys fs.FS, file string, chain []string) (tsconfigSettings, er
 	}
 	if raw.CompilerOptions != nil {
 		if raw.CompilerOptions.Paths != nil {
-			out.paths, out.pathsDir = *raw.CompilerOptions.Paths, dir
+			out.paths, out.pathsDir, out.pathsFile, out.hasPaths = raw.CompilerOptions.Paths.entries, dir, file, true
 		}
 		if raw.CompilerOptions.BaseURL != nil {
 			out.baseURL, out.baseURLDir, out.hasBaseURL = *raw.CompilerOptions.BaseURL, dir, true
@@ -173,7 +235,8 @@ func extendsList(raw json.RawMessage) ([]string, error) {
 // with .json, or a tsconfig.json in it. A bare extends names a package
 // the app's filesystem does not hold, so it finds nothing.
 func extendsFile(fsys fs.FS, dir, ext string) (string, bool) {
-	if ext != "." && ext != ".." && !strings.HasPrefix(ext, "./") && !strings.HasPrefix(ext, "../") {
+	ext = strings.ReplaceAll(ext, "\\", "/")
+	if !isRelative(ext) {
 		return "", false
 	}
 	base := path.Join(dir, ext)
@@ -189,7 +252,7 @@ func extendsFile(fsys fs.FS, dir, ext string) (string, bool) {
 // tsconfig readers allow. A structural error left in the text is the
 // JSON decoder's to report.
 func stripJSONC(data []byte) []byte {
-	data = []byte(strings.TrimPrefix(string(data), "\ufeff"))
+	data = bytes.TrimPrefix(data, []byte("\ufeff"))
 	var clean []byte
 	for i := 0; i < len(data); i++ {
 		c := data[i]
@@ -206,25 +269,40 @@ func stripJSONC(data []byte) []byte {
 			}
 			continue
 		}
-		if c == '/' && i+1 < len(data) && (data[i+1] == '/' || data[i+1] == '*') {
-			block := data[i+1] == '*'
-			i += 2
-			for ; i < len(data); i++ {
-				if block && data[i] == '*' && i+1 < len(data) && data[i+1] == '/' {
-					i++
-					break
-				}
-				if !block && data[i] == '\n' {
-					i--
+		if c == '/' && i+1 < len(data) && data[i+1] == '/' {
+			for i += 2; i < len(data) && data[i] != '\n'; i++ {
+			}
+			if i < len(data) {
+				clean = append(clean, '\n')
+			}
+			continue
+		}
+		if c == '/' && i+1 < len(data) && data[i+1] == '*' {
+			closed := false
+			j := i + 2
+			for ; j+1 < len(data); j++ {
+				if data[j] == '*' && data[j+1] == '/' {
+					closed = true
 					break
 				}
 			}
+			if !closed {
+				clean = append(clean, c)
+				continue
+			}
 			clean = append(clean, ' ')
+			for k := i + 2; k < j; k++ {
+				if data[k] == '\n' {
+					clean = append(clean, '\n')
+				}
+			}
+			i = j + 1
 			continue
 		}
 		clean = append(clean, c)
 	}
 	var out []byte
+	var prev byte
 	for i := 0; i < len(clean); i++ {
 		c := clean[i]
 		if c == '"' {
@@ -238,9 +316,10 @@ func stripJSONC(data []byte) []byte {
 					break
 				}
 			}
+			prev = '"'
 			continue
 		}
-		if c == ',' {
+		if c == ',' && prev != 0 && prev != '{' && prev != '[' && prev != ',' {
 			j := i + 1
 			for j < len(clean) && (clean[j] == ' ' || clean[j] == '\t' || clean[j] == '\n' || clean[j] == '\r') {
 				j++
@@ -250,38 +329,41 @@ func stripJSONC(data []byte) []byte {
 			}
 		}
 		out = append(out, c)
+		if c != ' ' && c != '\t' && c != '\n' && c != '\r' {
+			prev = c
+		}
 	}
 	return out
 }
 
 // candidates returns the files spec's best paths match names, in the
 // order paths lists them, and the pattern that matched: an exact key
-// over any *-pattern, else the longest prefix before its *.
-func (a *pathAliases) candidates(spec string) (files []string, pattern string, matched bool) {
+// over any *-pattern, else the longest prefix before its * (ties broken
+// by declaration order in paths, matching TypeScript).
+func (a *pathAliases) candidates(spec string) (files []string, best *aliasPattern) {
 	var exact, wild *aliasPattern
 	for i := range a.patterns {
 		p := &a.patterns[i]
 		if !p.hasStar {
 			if p.key == spec {
 				exact = p
+				break
 			}
 			continue
 		}
 		if len(spec) < len(p.prefix)+len(p.suffix) || !strings.HasPrefix(spec, p.prefix) || !strings.HasSuffix(spec, p.suffix) {
 			continue
 		}
-		if wild == nil ||
-			len(p.prefix) > len(wild.prefix) ||
-			(len(p.prefix) == len(wild.prefix) && len(p.suffix) > len(wild.suffix)) {
+		if wild == nil || len(p.prefix) > len(wild.prefix) {
 			wild = p
 		}
 	}
-	best := exact
+	best = exact
 	if best == nil {
 		best = wild
 	}
 	if best == nil {
-		return nil, "", false
+		return nil, nil
 	}
 	captured := ""
 	if best.hasStar {
@@ -293,28 +375,57 @@ func (a *pathAliases) candidates(spec string) (files []string, pattern string, m
 		}
 		files = append(files, a.join(sub))
 	}
-	return files, best.key, true
+	return files, best
 }
 
 func (a *pathAliases) join(sub string) string {
 	if strings.HasPrefix(sub, "/") {
-		return path.Clean(strings.TrimPrefix(sub, "/"))
+		return path.Clean(strings.TrimLeft(sub, "/"))
 	}
 	return path.Join(a.base, sub)
 }
 
-// resolve is candidates' first file fsys holds, as resolve finds it:
-// the file, with an extension, or its index. A .d.ts is a type, never
-// a module to bundle, so a types-only mapping resolves nothing here.
-func (a *pathAliases) resolve(fsys fs.FS, spec string) (string, string, bool) {
-	files, pattern, matched := a.candidates(spec)
-	for _, f := range files {
-		if strings.HasSuffix(f, ".d.ts") {
-			continue
-		}
-		if resolved, ok := resolve(fsys, f); ok && !strings.HasSuffix(resolved, ".d.ts") {
-			return resolved, pattern, matched
+func isDecl(p string) bool {
+	return strings.HasSuffix(p, ".d.ts") || strings.HasSuffix(p, ".d.mts") || strings.HasSuffix(p, ".d.cts")
+}
+
+func hasDecl(fsys fs.FS, p string) bool {
+	var candidates []string
+	if isDecl(p) {
+		candidates = append(candidates, p)
+	} else {
+		candidates = append(candidates, p+".d.ts", p+".d.mts", p+".d.cts", path.Join(p, "index.d.ts"))
+	}
+	for _, c := range candidates {
+		if fi, err := fs.Stat(fsys, c); err == nil && !fi.IsDir() {
+			return true
 		}
 	}
-	return "", pattern, matched
+	return false
+}
+
+// resolve returns candidates' first runtime file fsys holds, as resolve
+// finds it: the file, with an extension, or its index. A .d.ts is a
+// type declaration, never a module to bundle; external is true when no
+// pattern matched, when the catch-all "*" matched no runtime file, or
+// when the match resolves only to type declarations.
+func (a *pathAliases) resolve(fsys fs.FS, spec string) (resolved, pattern string, external bool) {
+	files, best := a.candidates(spec)
+	if best == nil {
+		return "", "", true
+	}
+	declFound := best.declOnly
+	for _, f := range files {
+		if isDecl(f) {
+			declFound = true
+			continue
+		}
+		if r, ok := resolve(fsys, f); ok && !isDecl(r) {
+			return r, best.key, false
+		}
+		if !declFound && hasDecl(fsys, f) {
+			declFound = true
+		}
+	}
+	return "", best.key, best.key == "*" || declFound
 }

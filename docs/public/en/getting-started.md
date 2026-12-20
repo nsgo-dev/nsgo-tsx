@@ -105,3 +105,19 @@ Create a `tsconfig.json` next to `nsgo.yaml`:
 ```
 
 Running `go tool nsgo dev` or `go tool nsgo check` writes TypeScript declarations for built-in modules, theme tokens, static assets and your registered Go APIs into `.nsgo/types`.
+
+The bundler also resolves `compilerOptions.paths` aliases from `tsconfig.json` (include `tsconfig.json` in `//go:embed` if you compile at start via plain `go run`). Because TypeScript replaces `paths` from `extends`, keep the `.nsgo/types` entries when adding your own aliases:
+
+```json
+{
+  "extends": "./.nsgo/tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@app/*": ["./src/*"],
+      "nsgo": ["./.nsgo/types/nsgo/index.d.ts"],
+      "nsgo/*": ["./.nsgo/types/nsgo/*.d.ts"],
+      "*": ["./.nsgo/types/*.d.ts"]
+    }
+  }
+}
+```

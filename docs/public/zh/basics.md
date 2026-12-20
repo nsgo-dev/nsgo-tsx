@@ -146,7 +146,7 @@ function ShortcutRecorder() {
 
 ## 导入图片、字体与 JSON
 
-按相对路径直接导入静态文件，打包器会自动将它们内嵌：
+按相对路径或 `tsconfig.json` 的 `paths` 别名导入静态文件，打包器会自动将它们内嵌：
 
 ```tsx
 import logo from "./assets/logo.png";
