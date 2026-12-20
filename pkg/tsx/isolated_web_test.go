@@ -371,6 +371,10 @@ function App() {
 		<Text testID="iso-commit" onPress={() => {
 			input?.commitComposition();
 		}}>Commit</Text>
+		<Text testID="iso-send" onPress={() => {
+			input?.commitComposition();
+			value.set("");
+		}}>Send</Text>
 		<Text testID="iso-state">{() => (composing() ? "composing" : "idle") + ":" + value()}</Text>
 	</View>;
 }
@@ -411,4 +415,15 @@ mount(App);`
 		return v.Composing == "" && v.Text == "ni"
 	})
 	app.WaitFor("text:idle:ni", 5*time.Second)
+
+	app.Compose("id:iso-field", "hao")
+	app.WaitUntil(5*time.Second, func() bool {
+		return app.Find("id:iso-field").Composing == "hao"
+	})
+	app.Press("id:iso-send")
+	app.WaitUntil(5*time.Second, func() bool {
+		v := app.Find("id:iso-field")
+		return v.Composing == "" && v.Text == ""
+	})
+	app.WaitFor("text:idle:", 5*time.Second)
 }

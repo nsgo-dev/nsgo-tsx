@@ -46,7 +46,7 @@ func init() {
 		options(append(looks, openChange)...)...)
 	Register("nsgo/base", map[string]core.Node{"HoverCard": base.HoverCard{}}, options(append(looks, openChange,
 		delayProp("OpenDelay", "openDelay"), delayProp("CloseDelay", "closeDelay"))...)...)
-	Register("nsgo/base", map[string]core.Node{"Select": base.Select{}}, options(openChange,
+	Register("nsgo/base", map[string]core.Node{"Select": base.Select{}}, options(openChange, Event("OnQueryChange", "query"),
 		Rename("SearchLabel", "searchAccessibilityLabel"), Rename("ClearButtonLabel", "clearButtonAccessibilityLabel"), Omit("SearchField"),
 		custom("Value", optionalString("value"), "value?: string | null"),
 		custom("OnChange", func(p *props, v reflect.Value) {
@@ -101,6 +101,22 @@ func init() {
 		}, "presets?: readonly { label: string; value: DatePickerValue }[]"))...)...)
 	Convert("DatePickerValue", `export type DatePickerValue = string | [string | null, string | null] | null;`,
 		readDateValue, writeDateValue)
+	Convert("DateText", `export type DateText = string | Date;`, func(v any) time.Time {
+		switch d := v.(type) {
+		case time.Time:
+			return d
+		case string:
+			t, _ := time.Parse(time.RFC3339, d)
+			if t.IsZero() {
+				t, _ = time.Parse(time.DateOnly, d)
+			}
+			if t.IsZero() {
+				t = dateText(d)
+			}
+			return t
+		}
+		return time.Time{}
+	}, func(t time.Time) any { return t.Format(time.RFC3339) })
 	Convert("TimeOfDayValue", `export type TimeOfDayValue = string;`,
 		func(v any) base.TimeOfDay { s, _ := v.(string); t, _ := base.ParseTimeOfDay(s); return t },
 		func(t base.TimeOfDay) any { return t.String() })

@@ -180,23 +180,30 @@ func TestNodeCommitCompositionEndsInputComposition(t *testing.T) {
 import { Input } from "nsgo/base";
 function App() {
 	let input: YNode | null = null;
+	let box: YNode | null = null;
+	const shown = signal(true);
 	const value = signal("");
 	const composing = signal(false);
-	return <View style={{ flex: 1 }}>
-		<Input
+	return <View style={{ flex: 1 }} ref={(n: YNode) => { box = n; }}>
+		{() => shown() ? <Input
 			testID="field"
 			ref={(n: YNode) => { input = n; }}
 			value={value()}
 			onChange={(e: { value: string }) => value.set(e.value)}
 			onCompositionChange={(e: { composing: boolean; text: string }) => composing.set(e.composing)}
-		/>
+		/> : null}
 		<Text testID="commit" onPress={() => {
+			box?.commitComposition();
 			input?.commitComposition();
 		}}>Commit</Text>
 		<Text testID="send" onPress={() => {
 			input?.commitComposition();
 			value.set("");
 		}}>Send</Text>
+		<Text testID="unmount" onPress={() => {
+			shown.set(false);
+			input?.commitComposition();
+		}}>Unmount</Text>
 		<Text testID="state">{() => (composing() ? "composing" : "idle") + ":" + value()}</Text>
 	</View>;
 }
@@ -208,7 +215,7 @@ mount(App);`)
 		t.Fatalf("before commit: field composing = %q, want %q", v.Composing, "ni")
 	}
 
-	// Commit keeps the composed text and ends composition.
+	// Commit keeps the composed text and ends composition (calling on a non-Input View is a no-op).
 	app.Press("id:commit")
 	app.Settle()
 	if v := app.Find("id:field"); v.Composing != "" || v.Text != "ni" {
@@ -228,6 +235,13 @@ mount(App);`)
 		t.Fatalf("after send: field text = %q composing = %q, want empty", v.Text, v.Composing)
 	}
 	app.WaitFor("text:idle:", time.Second)
+
+	// Calling commitComposition on an unmounted node is a safe no-op.
+	app.Press("id:unmount")
+	app.Settle()
+	if app.Exists("id:field") {
+		t.Fatal("field remained mounted after unmount")
+	}
 }
 
 // sendInput maps each of its objects to the core.WebInput it names: the type, the button by name with left the default, a click's count with 1 the default, the wheel's deltas and the modifiers object's keys.

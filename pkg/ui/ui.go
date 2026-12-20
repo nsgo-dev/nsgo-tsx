@@ -16,7 +16,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"time"
 
 	tsxdiff "github.com/nsgo-dev/nsgo-tsx/pkg/diff"
 	tsxtextview "github.com/nsgo-dev/nsgo-tsx/pkg/textview"
@@ -158,6 +157,7 @@ var enums = []tsx.Option{
 	tsx.Enum(map[string]toast.Priority{"normal": toast.PriorityNormal, "high": toast.PriorityHigh}),
 	tsx.Enum(map[string]base.TimePrecision{"minute": base.TimeMinute, "second": base.TimeSecond}),
 	tsx.Enum(map[string]base.HourCycle{"h23": base.HourCycle23, "h12": base.HourCycle12}),
+	tsx.Enum(map[string]base.OtpInputValidation{"numeric": base.OtpInputNumeric, "alphanumeric": base.OtpInputAlphanumeric}),
 	tsx.Enum(map[string]base.ColorFormat{"hex": base.ColorFormatHex, "rgb": base.ColorFormatRGB, "hsl": base.ColorFormatHSL,
 		"hsb": base.ColorFormatHSB, "oklch": base.ColorFormatOKLCH}),
 	tsx.Enum(map[string]core.ResizeMode{"cover": core.Cover, "contain": core.Contain, "stretch": core.Stretch, "center": core.Center}),
@@ -178,19 +178,6 @@ func options(extra ...tsx.Option) []tsx.Option {
 
 func init() {
 	tsx.Convert("Icon", "export type Icon = string;\n\n"+roleTokens(), readIcon, nil)
-	tsx.Convert("DateText", `export type DateText = string | Date;`, func(v any) time.Time {
-		switch d := v.(type) {
-		case time.Time:
-			return d
-		case string:
-			t, _ := time.Parse(time.RFC3339, d)
-			if t.IsZero() {
-				t, _ = time.Parse(time.DateOnly, d)
-			}
-			return t
-		}
-		return time.Time{}
-	}, func(t time.Time) any { return t.Format(time.RFC3339) })
 
 	// What data objects leave out is the default.
 	tsx.Optional[ui.Button]("Flex", "Side", "IconSize")
@@ -218,7 +205,7 @@ func init() {
 	tsx.Register(module, map[string]core.Node{
 		"NumberInput": ui.NumberInput{}, "OtpInput": ui.OtpInput{}, "Rating": ui.Rating{}, "Select": ui.Select[string]{},
 		"Combobox": ui.Combobox[string]{}, "Tabs": ui.Tabs[string]{}, "TagInput": ui.TagInput{},
-	}, options(tsx.Omit("Parse", "Ref"))...)
+	}, options(tsx.Omit("Parse", "Ref"), tsx.Event("OnQueryChange", "query"))...)
 	tsx.Register(module, map[string]core.Node{"Slider": ui.Slider{}},
 		options(tsx.Omit("Ref"), tsx.Default("Max", float64(100)))...)
 	tsx.Register(module, map[string]core.Node{"Calendar": ui.Calendar{}, "TimeField": ui.TimeField{}},

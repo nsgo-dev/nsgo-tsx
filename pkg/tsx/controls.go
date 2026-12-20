@@ -32,6 +32,7 @@ var controlEnums = []Option{
 	Enum(map[string]base.SwipeSide{"closed": base.SwipeClosed, "leading": base.SwipeLeading, "trailing": base.SwipeTrailing}),
 	Enum(map[string]base.SwipeActionRole{"default": base.SwipeActionDefault, "destructive": base.SwipeActionDestructive}),
 	Enum(map[string]base.Presentation{"popup": base.PresentPopup, "sheet": base.PresentSheet}),
+	Enum(map[string]base.OtpInputValidation{"numeric": base.OtpInputNumeric, "alphanumeric": base.OtpInputAlphanumeric}),
 	Rename("StartLabel", "startAccessibilityLabel"), Rename("PreviousLabel", "previousAccessibilityLabel"),
 	Rename("NextLabel", "nextAccessibilityLabel"), Rename("OverflowLabel", "overflowAccessibilityLabel"),
 }
