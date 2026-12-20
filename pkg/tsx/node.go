@@ -48,6 +48,13 @@ func (n *node) Blur() {
 	}
 }
 
+// CommitComposition ends an active input-method composition in an <Input>.
+func (n *node) CommitComposition() {
+	if ref := n.coreRef(); ref != nil {
+		ref.CommitComposition()
+	}
+}
+
 // SetSelection selects start..end of an <Input>, a caret without end.
 func (n *node) SetSelection(start int, end js.Value) {
 	ref := n.coreRef()

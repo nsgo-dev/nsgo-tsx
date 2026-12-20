@@ -737,6 +737,7 @@ export interface YNode {
   focus(): void;
   blur(): void;
   setSelection(start: number, end?: number): void;
+  commitComposition(): void;
   command(name: string, args?: unknown): void;
   scrollTo(options: { x?: number; y?: number; animated?: boolean }): void;
   scrollBy(options: { x?: number; y?: number }): void;
