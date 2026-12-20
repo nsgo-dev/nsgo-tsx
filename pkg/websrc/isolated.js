@@ -719,6 +719,9 @@
     blur() {
       emit({ op: "nodeCall", id: this._id, method: "blur" });
     },
+    commitComposition() {
+      emit({ op: "nodeCall", id: this._id, method: "commitComposition" });
+    },
     scrollTo(opts) {
       emit({ op: "nodeCall", id: this._id, method: "scrollTo", args: [encodeVal(opts)] });
     },
