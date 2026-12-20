@@ -454,3 +454,63 @@ mount(App);`, nsgotest.Size(420, 600))
 		}
 	}
 }
+
+func TestPinBumpBaseAndUIBindings(t *testing.T) {
+	app := run(t, `import { mount, signal, Text, View, type YNode } from "nsgo";
+import { Calendar, OtpInput, Select } from "nsgo/base";
+import { Input as UIInput, OtpInput as UIOtpInput, Select as UISelect } from "nsgo/ui";
+function App() {
+	let uiField: YNode | null = null;
+	const otp = signal("");
+	const uiVal = signal("");
+	const q = signal("");
+	return <View>
+		<OtpInput testID="otp" accessibilityLabel="Base OTP" style={{ width: 160, height: 36 }} length={4} validation="alphanumeric" onChange={({ value }) => otp.set(value)} />
+		<UIOtpInput testID="ui-otp" length={4} validation="alphanumeric" />
+		<Select testID="sel" searchable={true} items={[{ value: "a", label: "Alpha" }]} onQueryChange={({ query }) => q.set(query)} />
+		<UISelect testID="ui-sel" searchable={true} searchPlaceholder="Find item" options={[{ value: "a", label: "Alpha" }]} onQueryChange={({ query }) => q.set(query)} />
+		<Calendar testID="cal" defaultMonth="2028-07-01" />
+		<UIInput testID="ui-in" ref={(n: YNode) => { uiField = n; }} value={uiVal()} onChange={({ value }) => uiVal.set(value)} />
+		<Text testID="ui-send" onPress={() => { uiField?.commitComposition(); uiVal.set(""); }}>Send</Text>
+		<Text testID="out">{() => otp() + "|" + q() + "|" + uiVal()}</Text>
+	</View>;
+}
+mount(App);`)
+	app.Type("label:Base OTP", "a1b2")
+	if !app.Exists("text:2028") && !slices.ContainsFunc(app.Texts(), func(s string) bool { return strings.Contains(s, "2028") }) {
+		t.Errorf("Calendar defaultMonth 2028-07-01 not shown among %q", app.Texts())
+	}
+	app.Type("id:ui-in", "hi ")
+	app.Compose("id:ui-in", "ni")
+	app.Settle()
+	app.Press("id:ui-send")
+	app.Settle()
+	if v := app.Find("id:ui-in"); v.Composing != "" || v.Text != "" {
+		t.Fatalf("after ui.Input commitComposition+clear: text=%q composing=%q", v.Text, v.Composing)
+	}
+	app.Press("id:ui-sel")
+	app.Type("label:Find item", "alp")
+	if got := app.Find("id:out").Text; got != "A1B2|alp|" {
+		t.Fatalf("out = %q, want %q", got, "A1B2|alp|")
+	}
+
+	decls := tsx.Declarations()
+	for mod, d := range map[string]string{"nsgo/base": decls["types/nsgo/base.d.ts"], "nsgo/ui": decls["types/nsgo/ui.d.ts"]} {
+		for _, want := range []string{
+			`export type OtpInputValidation = "alphanumeric" | "numeric";`,
+			`validation?: OtpInputValidation;`,
+			`onQueryChange?: (e: { query: string }) => void;`,
+			`export type DateText = string | Date;`,
+			`defaultMonth?: DateText;`,
+		} {
+			if !strings.Contains(d, want) {
+				t.Errorf("%s declarations missing %q", mod, want)
+			}
+		}
+		for _, unwanted := range []string{"export interface Time {", "export interface SheetDetent {", "onQueryChange?: (e: { value: string })"} {
+			if strings.Contains(d, unwanted) {
+				t.Errorf("%s declarations leaked %q", mod, unwanted)
+			}
+		}
+	}
+}

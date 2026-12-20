@@ -122,7 +122,6 @@ export interface DataTableSort { key: string; direction?: DataTableSortDirection
 		"Radio":               base.Radio{},
 		"RadioGroup":          base.RadioGroup{},
 		"ResizablePanelGroup": base.ResizablePanelGroup{},
-		"Sheet":               base.Sheet{},
 		"Submenu":             base.Submenu{},
 		"Switch":              base.Switch{},
 		"Tab":                 base.Tab{},
@@ -137,6 +136,9 @@ export interface DataTableSort { key: string; direction?: DataTableSortDirection
 		"TableCaption":        base.TableCaption{},
 		"Tooltip":             base.Tooltip{},
 	}, slices.Concat(enumOptions, baseRenames, []Option{SandboxSafe()})...)
+	// SheetDetent has no exported fields or accessors for TSX to inspect in OnDetentChange yet (#92).
+	Register("nsgo/base", map[string]core.Node{"Sheet": base.Sheet{}},
+		slices.Concat(enumOptions, baseRenames, []Option{Omit("Detents", "Detent", "DefaultDetent", "OnDetentChange"), SandboxSafe()})...)
 	Register("nsgo/base", map[string]core.Node{"DataTable": datatable.DataTable{}}, slices.Concat(enumOptions, baseRenames, []Option{TypePrefix("DataTable"), SandboxSafe()})...)
 	Register("nsgo/base", map[string]core.Node{"Toast": toast.Toast{}}, slices.Concat(enumOptions, baseRenames, []Option{TypePrefix("Toast"), SandboxSafe()})...)
 	Register("nsgo/base", map[string]core.Node{"DockArea": dock.Area{}}, slices.Concat(enumOptions, baseRenames, dockOptions, []Option{TypePrefix("Dock"), SandboxSafe()})...)
