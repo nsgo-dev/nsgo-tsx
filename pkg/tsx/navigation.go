@@ -195,13 +195,13 @@ func (r *runtime) navPage(call js.FunctionCall) js.Value {
 				h := r.options(p.get("headerStyle"))
 				var st core.Style
 				if c := h.get("backgroundColor"); defined(c) {
-					setColor(&st, &st.Background, func(d *core.DeferredColors) *core.DeferredColor { return &d.Background }, r.colorValue("headerStyle", c))
+					st.Background = r.color("headerStyle", c)
 				}
 				if c := h.get("color"); defined(c) {
-					setColor(&st, &st.Color, func(d *core.DeferredColors) *core.DeferredColor { return &d.Color }, r.colorValue("headerStyle", c))
+					st.Color = r.color("headerStyle", c)
 				}
 				if c := h.get("tintColor"); defined(c) {
-					setColor(&st, &st.TintColor, func(d *core.DeferredColors) *core.DeferredColor { return &d.TintColor }, r.colorValue("headerStyle", c))
+					st.TintColor = r.color("headerStyle", c)
 				}
 				return st
 			}

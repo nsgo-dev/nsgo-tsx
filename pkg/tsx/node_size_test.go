@@ -72,25 +72,21 @@ func TestUnsettingScrollHorizontalClearsAxis(t *testing.T) {
 	})
 }
 
-// TestDeferredBorderColorLeavesLiteralBorderColorsUnset checks that a deferred
-// borderColor (currentColor or color-mix of it) leaves the literal BorderColor
-// and BorderColors fields zero, while literal transparent still sets
-// core.Transparent.
-func TestDeferredBorderColorLeavesLiteralBorderColorsUnset(t *testing.T) {
+// TestDeferredBorderColorSetsCurrentColorOnAllSides checks that a deferred
+// borderColor (currentColor or color-mix of it) stores the deferred Color on
+// BorderColor and every side of BorderColors, while literal transparent still
+// sets core.Transparent.
+func TestDeferredBorderColorSetsCurrentColorOnAllSides(t *testing.T) {
 	nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		r := newRuntime(cx)
 		o := r.vm.NewObject()
 		_ = o.Set("borderColor", "currentColor")
 		s := r.style(o)
-		if s.BorderColor != 0 || s.BorderColors != (core.EdgeColors{}) {
-			t.Fatalf("deferred borderColor left literal colors set: BorderColor=%#x BorderColors=%+v", s.BorderColor, s.BorderColors)
+		if s.BorderColor != core.CurrentColor || s.BorderColors != core.AllColors(core.CurrentColor) {
+			t.Fatalf("deferred borderColor = (%#x, %+v), want CurrentColor on all sides", s.BorderColor, s.BorderColors)
 		}
-		if s.DeferredColors == nil || !s.DeferredColors.BorderColor.IsCurrentColor() ||
-			!s.DeferredColors.BorderColors.Top.IsCurrentColor() ||
-			!s.DeferredColors.BorderColors.Right.IsCurrentColor() ||
-			!s.DeferredColors.BorderColors.Bottom.IsCurrentColor() ||
-			!s.DeferredColors.BorderColors.Left.IsCurrentColor() {
-			t.Fatalf("deferred borderColor missing DeferredColors: %+v", s.DeferredColors)
+		if !s.BorderColor.IsDeferred() {
+			t.Fatalf("deferred borderColor %#x is not marked deferred", s.BorderColor)
 		}
 
 		tr := r.vm.NewObject()
@@ -99,8 +95,8 @@ func TestDeferredBorderColorLeavesLiteralBorderColorsUnset(t *testing.T) {
 		if ts.BorderColor != core.Transparent || ts.BorderColors != core.AllColors(core.Transparent) {
 			t.Fatalf("transparent borderColor = (%#x, %+v), want Transparent", ts.BorderColor, ts.BorderColors)
 		}
-		if ts.DeferredColors != nil {
-			t.Fatalf("transparent borderColor allocated DeferredColors: %+v", ts.DeferredColors)
+		if ts.BorderColor.IsDeferred() {
+			t.Fatalf("transparent borderColor %#x is marked deferred", ts.BorderColor)
 		}
 		return core.View{}
 	})

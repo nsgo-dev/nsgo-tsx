@@ -119,7 +119,6 @@ type Tree struct {
 
 // Render implements core.Node.
 func (t Tree) Render(cx *core.Scope) core.Node {
-	colors := ui.ColorsOf(cx)
 	open := core.NewSignalFunc(cx, slices.Clone(t.DefaultExpanded), slices.Equal)
 	selection := ui.NewSelection(cx, false)
 	syncSelection(cx, selection, t.Selected, t.OnSelectedChange)
@@ -164,14 +163,20 @@ func (t Tree) Render(cx *core.Scope) core.Node {
 		RowLabel: func(k any) string { return nodes.GetUntracked()[k.(string)].Text },
 		Row: func(cx *core.Scope, item ui.TreeItem) core.Node {
 			node := func() TreeNode { return nodes.Get()[item.Key().(string)] }
-			return ui.HStack{Gap: 6, Children: []core.Node{
+			return core.HStack(core.Style{Gap: 6},
 				core.Dynamic(func(*core.Scope) core.Node {
 					if n := node(); n.Icon != nil {
-						return ui.IconOf(n.Icon, 14, colors.Muted)
+						return core.Icon{
+							SVGFunc: n.Icon,
+							Style:   core.Style{Width: core.Pt(14), Height: core.Pt(14), Color: core.ColorTextMuted},
+						}
 					}
 					return nil
 				}),
-				ui.Textf(func() string { return node().Text }, 13, ui.Regular, colors.Text)}}
+				core.Text{
+					ContentFunc: func() string { return node().Text },
+					Style:       core.Style{FontSize: 13, FontWeight: ui.Regular, Color: core.ColorText},
+				})
 		}}
 	if t.OnActivate != nil {
 		tree.OnActivate = func(k any) { t.OnActivate(k.(string)) }

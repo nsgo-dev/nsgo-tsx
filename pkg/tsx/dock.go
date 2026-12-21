@@ -87,6 +87,7 @@ var dockOptions = []Option{
 	}, "compact?: boolean"),
 	Event("OnDockOpenChange", "placement", "open"), Event("OnLayoutChange", "layout"),
 	Event("OnPanelActiveChange", "panel", "active"), Event("OnPanelRemove", "panel"),
+	Event("OnPanelDropOutside", "panel", "screenPoint", "ok"),
 	custom("OnZoomChange", func(p *props, v reflect.Value) {
 		if h := p.handler("onZoomChange"); h != nil {
 			v.Set(reflect.ValueOf(func(key string) {

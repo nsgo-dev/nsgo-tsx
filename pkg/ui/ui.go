@@ -196,7 +196,7 @@ func init() {
 		"IconButton": ui.IconButton{}, "MenuItem": ui.MenuItem{}, "MenuLabel": ui.MenuLabel{}, "MenuSeparator": ui.MenuSeparator{},
 		"Meter": ui.Meter{}, "NavHeader": ui.NavHeader{}, "PlainShell": ui.PlainShell{}, "Progress": ui.Progress{}, "ProgressRing": ui.ProgressRing{},
 		"RadioGroup": ui.RadioGroup{}, "Sheet": ui.Sheet{}, "Skeleton": ui.Skeleton{}, "SkeletonBlock": ui.SkeletonBlock{},
-		"SkeletonContent": ui.SkeletonContent{}, "Spacer": ui.Spacer{}, "Spinner": ui.Spinner{}, "Submenu": ui.Submenu{},
+		"SkeletonContent": ui.SkeletonContent{}, "Spacer": Spacer{}, "Spinner": ui.Spinner{}, "Submenu": ui.Submenu{},
 		"ToggleGroup": ui.ToggleGroup{}, "Toolbar": ui.Toolbar{}, "ToolbarGroup": ui.ToolbarGroup{}, "ToolbarSeparator": ui.ToolbarSeparator{},
 	}, options(tsx.Omit("Scroll"))...)
 	tsx.Register(module, map[string]core.Node{"Checkbox": ui.Checkbox{}, "Radio": ui.Radio{}, "Switch": ui.Switch{}},
@@ -275,13 +275,30 @@ func registerMoreControls(module string, openReason tsx.Option) {
 		// It reads the rows Go renders, which JS has none of.
 		tsx.Omit("DividerInset"))...)
 	tsx.Register(module, map[string]core.Node{"SidebarButton": ui.SidebarButton{}}, options()...)
-	tsx.Register(module, map[string]core.Node{"HStack": ui.HStack{}, "Wrap": ui.Wrap{}}, options()...)
+	tsx.Register(module, map[string]core.Node{"HStack": HStack{}, "Wrap": ui.Wrap{}}, options()...)
 	tsx.Register(module, map[string]core.Node{"Scrollbar": ui.Scrollbar{}}, options(
 		tsx.Flag("Horizontal", "axis", "horizontal", `"horizontal" | "vertical"`))...)
 	tsx.Register(module, map[string]core.Node{"Settings": Settings{}}, options(
 		tsx.Event("OnCategoryChange", "category"), tsx.Event("OnQueryChange", "query"))...)
 	tsx.Register(module, map[string]core.Node{"ListRow": ui.ListRow{}, "Masonry": ui.Masonry{}}, options()...)
 }
+
+// HStack lays its children out in a row with a gap, centered across.
+type HStack struct {
+	Gap      core.Points
+	Children []core.Node
+}
+
+// Render implements core.Node.
+func (h HStack) Render(*core.Scope) core.Node {
+	return core.HStack(core.Style{Gap: h.Gap}, h.Children...)
+}
+
+// Spacer takes the free space of a flex container.
+type Spacer struct{}
+
+// Render implements core.Node.
+func (Spacer) Render(*core.Scope) core.Node { return core.Spacer() }
 
 // Icon draws Name, Size points square in Color, the text's when nil.
 type Icon struct {
@@ -291,16 +308,20 @@ type Icon struct {
 }
 
 // Render implements core.Node.
-func (i Icon) Render(cx *core.Scope) core.Node {
+func (i Icon) Render(*core.Scope) core.Node {
 	size := i.Size
 	if size == 0 {
 		size = 16
 	}
-	color := i.Color
-	if color == nil {
-		color = ui.ColorsOf(cx).Text
+	ic := core.Icon{
+		SVGFunc: i.Name,
+		Style:   core.Style{Width: core.Pt(size), Height: core.Pt(size), Color: core.ColorText},
 	}
-	return ui.IconOf(i.Name, size, color)
+	if i.Color != nil {
+		ic.Style.Color = 0
+		ic.StyleFunc = func() core.Style { return core.Style{Color: i.Color()} }
+	}
+	return ic
 }
 
 // ShellTab is a tab of a TabShell.
