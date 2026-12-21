@@ -1186,7 +1186,7 @@ func (r *runtime) encode(v reflect.Value) js.Value {
 	case boundsType:
 		return r.bounds(v.Interface().(core.Bounds))
 	case colorType:
-		return r.vm.ToValue(hexColor(v.Interface().(core.Color)))
+		return r.vm.ToValue(hexColor(r.cx.ResolveColor(v.Interface().(core.Color))))
 	case durationType:
 		return r.vm.ToValue(float64(v.Interface().(time.Duration).Microseconds()) / 1000)
 	case errorType:

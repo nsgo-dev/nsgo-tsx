@@ -232,7 +232,7 @@ func (r *runtime) styleKey(s *core.Style, key string, v js.Value) {
 			"fill": core.Stretch, "none": core.Center, "scale-down": core.ScaleDown})
 
 	case "backgroundColor":
-		setColor(s, &s.Background, func(d *core.DeferredColors) *core.DeferredColor { return &d.Background }, r.colorValue(key, v))
+		s.Background = r.color(key, v)
 	case "backgroundImage":
 		g, ok := cssGradients(v.String())
 		r.check(key, v, ok)
@@ -285,25 +285,25 @@ func (r *runtime) styleKey(s *core.Style, key string, v js.Value) {
 	case "borderColor":
 		setBorderColors(s, r.borderColor(key, v))
 	case "borderTopColor":
-		setColor(s, &s.BorderColors.Top, func(d *core.DeferredColors) *core.DeferredColor { return &d.BorderColors.Top }, r.borderColor(key, v))
+		s.BorderColors.Top = r.borderColor(key, v)
 	case "borderEndColor":
-		setColor(s, &s.BorderColors.Right, func(d *core.DeferredColors) *core.DeferredColor { return &d.BorderColors.Right }, r.borderColor(key, v))
+		s.BorderColors.Right = r.borderColor(key, v)
 	case "borderRightColor":
-		setColor(s, &s.BorderColors.Right, func(d *core.DeferredColors) *core.DeferredColor { return &d.BorderColors.Right }, r.borderColor(key, v))
+		s.BorderColors.Right = r.borderColor(key, v)
 		s.PhysicalBorders.Colors |= core.SideRight
 	case "borderBottomColor":
-		setColor(s, &s.BorderColors.Bottom, func(d *core.DeferredColors) *core.DeferredColor { return &d.BorderColors.Bottom }, r.borderColor(key, v))
+		s.BorderColors.Bottom = r.borderColor(key, v)
 	case "borderStartColor":
-		setColor(s, &s.BorderColors.Left, func(d *core.DeferredColors) *core.DeferredColor { return &d.BorderColors.Left }, r.borderColor(key, v))
+		s.BorderColors.Left = r.borderColor(key, v)
 	case "borderLeftColor":
-		setColor(s, &s.BorderColors.Left, func(d *core.DeferredColors) *core.DeferredColor { return &d.BorderColors.Left }, r.borderColor(key, v))
+		s.BorderColors.Left = r.borderColor(key, v)
 		s.PhysicalBorders.Colors |= core.SideLeft
 	case "borderStyle":
 		s.BorderStyle = pick(r, key, v, borderStyles)
 	case "outlineWidth":
 		s.OutlineWidth = points(v)
 	case "outlineColor":
-		setColor(s, &s.OutlineColor, func(d *core.DeferredColors) *core.DeferredColor { return &d.OutlineColor }, r.colorValue(key, v))
+		s.OutlineColor = r.color(key, v)
 	case "outlineStyle":
 		s.OutlineStyle = pick(r, key, v, borderStyles)
 	case "outlineOffset":
@@ -319,7 +319,7 @@ func (r *runtime) styleKey(s *core.Style, key string, v js.Value) {
 	case "boxShadow":
 		s.Shadows = r.shadows(key, v)
 	case "shadowColor":
-		setColor(s, &s.ShadowColor, func(d *core.DeferredColors) *core.DeferredColor { return &d.ShadowColor }, r.colorValue(key, v))
+		s.ShadowColor = r.color(key, v)
 	case "shadowOffset":
 		s.ShadowOffset = r.offset(v)
 	case "shadowOpacity":
@@ -455,7 +455,7 @@ func (r *runtime) styleKey(s *core.Style, key string, v js.Value) {
 			"text-top": core.VerticalAlignTextTop, "text-bottom": core.VerticalAlignTextBottom,
 			"middle": core.VerticalAlignMiddle})
 	case "tintColor":
-		setColor(s, &s.TintColor, func(d *core.DeferredColors) *core.DeferredColor { return &d.TintColor }, r.colorValue(key, v))
+		s.TintColor = r.color(key, v)
 	case "objectPosition":
 		p, ok := cssObjectPosition(v.String())
 		r.check(key, v, ok)
@@ -463,7 +463,7 @@ func (r *runtime) styleKey(s *core.Style, key string, v js.Value) {
 
 	case "color":
 		// currentColor is the text color the view inherits.
-		setColor(s, &s.Color, func(d *core.DeferredColors) *core.DeferredColor { return &d.Color }, r.colorValue(key, v))
+		s.Color = r.color(key, v)
 	case "fontSize":
 		s.FontSize = points(v)
 	case "fontWeight":
@@ -516,7 +516,7 @@ func (r *runtime) styleKey(s *core.Style, key string, v js.Value) {
 			"double": core.DecorationDouble, "dotted": core.DecorationDotted, "dashed": core.DecorationDashed,
 			"wavy": core.DecorationWavy})
 	case "textDecorationColor":
-		setColor(s, &s.TextDecorationColor, func(d *core.DeferredColors) *core.DeferredColor { return &d.TextDecorationColor }, r.colorValue(key, v))
+		s.TextDecorationColor = r.color(key, v)
 	case "backgroundInsetTop":
 		s.BackgroundInsetTop = r.length(key, v)
 	case "backgroundInsetBottom":
@@ -536,7 +536,7 @@ func (r *runtime) styleKey(s *core.Style, key string, v js.Value) {
 	case "textShadow":
 		r.textShadow(s, key, v)
 	case "textShadowColor":
-		setColor(s, &s.TextShadowColor, func(d *core.DeferredColors) *core.DeferredColor { return &d.TextShadowColor }, r.colorValue(key, v))
+		s.TextShadowColor = r.color(key, v)
 	case "textShadowOffset":
 		s.TextShadowOffset = r.offset(v)
 	case "textShadowRadius":
@@ -545,11 +545,11 @@ func (r *runtime) styleKey(s *core.Style, key string, v js.Value) {
 		s.WritingDirection = map[string]core.WritingDirection{"auto": core.WritingAuto, "ltr": core.WritingLTR,
 			"rtl": core.WritingRTL}[v.String()]
 	case "placeholderColor":
-		setColor(s, &s.PlaceholderColor, func(d *core.DeferredColors) *core.DeferredColor { return &d.PlaceholderColor }, r.colorValue(key, v))
+		s.PlaceholderColor = r.color(key, v)
 	case "selectionColor":
-		setColor(s, &s.SelectionColor, func(d *core.DeferredColors) *core.DeferredColor { return &d.SelectionColor }, r.colorValue(key, v))
+		s.SelectionColor = r.color(key, v)
 	case "caretColor":
-		setColor(s, &s.CaretColor, func(d *core.DeferredColors) *core.DeferredColor { return &d.CaretColor }, r.colorValue(key, v))
+		s.CaretColor = r.color(key, v)
 	case "fontVariant":
 		s.FontVariant = core.FontVariantNormal
 		var names []string
