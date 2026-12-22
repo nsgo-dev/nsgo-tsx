@@ -102,6 +102,10 @@ go tool nsgo test -target web ./pkg/tsx   # 还有 ./internal/js 和 ./pkg/nsgop
 
 示例的 TSX 要在示例自己的目录里检查和测试（`cd examples/tasks && go tool nsgo test`）。改代码前先读 [ARCHITECTURE.md](../../ARCHITECTURE.md)，协作方式见 [AGENTS.md](../../AGENTS.md)。问题和建议请提到 [issues](https://github.com/nsgo-dev/nsgo-tsx/issues)。
 
+## 赞助
+
+<a href="https://blacksmith.sh"><img src="../../.github/sponsors/blacksmith-powered-wob.png" alt="CI powered by Blacksmith" width="300"></a>
+
 ## 许可证
 
 采用 [Apache License 2.0](../../LICENSE) 许可。NSGo TSX 移植自 NSH 的 TSX 运行时，移植应有的署名记录在 [NOTICE](../../NOTICE) 中。
