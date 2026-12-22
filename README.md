@@ -102,6 +102,10 @@ go tool nsgo test -target web ./pkg/tsx   # also ./internal/js and ./pkg/nsgopkg
 
 An example's TSX is checked and tested from its own directory (`cd examples/tasks && go tool nsgo test`). Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing code and [AGENTS.md](AGENTS.md) for how we work. Report bugs and propose changes in [issues](https://github.com/nsgo-dev/nsgo-tsx/issues).
 
+## Sponsors
+
+<a href="https://blacksmith.sh"><img src=".github/sponsors/blacksmith-powered-wob.png" alt="CI powered by Blacksmith" width="300"></a>
+
 ## License
 
 Licensed under the [Apache License, Version 2.0](LICENSE). NSGo TSX is a port of NSH's TSX runtime, and [NOTICE](NOTICE) records the attribution that port owes.
