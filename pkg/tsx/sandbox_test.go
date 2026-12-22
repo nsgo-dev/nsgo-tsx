@@ -1363,18 +1363,20 @@ export function counts() { return [n]; }`, time.Second, 300*time.Millisecond)
 
 // TestPluginLoadDeadlineStopsAModuleTimer holds an interval the entry module sets as it loads to the load's deadline.
 func TestPluginLoadDeadlineStopsAModuleTimer(t *testing.T) {
+	// The deadline runs in real time from inside nsgotest.Start, so it has to outlast the rest of the app's start, which takes several hundred milliseconds in a page that shares its browser with another test's.
+	const load = 2 * time.Second
 	app, plugin := deadlinePlugin(t, `let n = 0;
 setInterval(() => { n++; }, 1);
-export function counts() { return [n]; }`, 300*time.Millisecond, time.Second)
+export function counts() { return [n]; }`, load, time.Second)
 
 	start := time.Now()
 	app.Advance(time.Millisecond)
 	if c := counts(t, app, plugin); c[0] == 0 {
 		t.Fatal("the module's interval did not run within the load's deadline")
 	}
-	runUntil(app, start, 400*time.Millisecond)
+	runUntil(app, start, load+100*time.Millisecond)
 	before := counts(t, app, plugin)
-	runUntil(app, start, 600*time.Millisecond)
+	runUntil(app, start, load+300*time.Millisecond)
 	if after := counts(t, app, plugin); after[0] != before[0] {
 		t.Fatalf("the module's interval ran %v times after the load's deadline", after[0]-before[0])
 	}
