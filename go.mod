@@ -8,7 +8,7 @@ tool (
 )
 
 require (
-	github.com/MoeForge/moejs v0.1.1
+	github.com/MoeForge/moejs v0.2.0-alpha.5
 	github.com/andybalholm/brotli v1.3.0
 	github.com/evanw/esbuild v0.28.2
 	github.com/go-sourcemap/sourcemap v2.1.4+incompatible
