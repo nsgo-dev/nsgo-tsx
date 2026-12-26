@@ -300,7 +300,17 @@ func (d *declarer) component(c registeredType) {
 		fmt.Fprintf(&d.b, "  %s?: %s;\n", f.prop, d.handlerType(c, sf))
 	}
 	d.b.WriteString("}\n")
-	fmt.Fprintf(&d.b, "export declare const %s: (props: %sProps) => YNode;\n\n", c.name, c.name)
+	funcs := slices.DeleteFunc(slices.Clone(statics[d.module]), func(s static) bool { return s.component != c.name })
+	if len(funcs) == 0 {
+		fmt.Fprintf(&d.b, "export declare const %s: (props: %sProps) => YNode;\n\n", c.name, c.name)
+		return
+	}
+	slices.SortFunc(funcs, func(a, b static) int { return strings.Compare(a.name, b.name) })
+	fmt.Fprintf(&d.b, "export declare const %s: ((props: %sProps) => YNode) & {\n", c.name, c.name)
+	for _, s := range funcs {
+		fmt.Fprintf(&d.b, "  %s%s;\n", s.name, d.signature(s.fn.Type(), 0))
+	}
+	d.b.WriteString("};\n\n")
 }
 
 // handlerType is propType for a field of c, an event's taking the one

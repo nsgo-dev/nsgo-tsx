@@ -264,6 +264,44 @@ mount(App);`, nsgotest.Size(400, 520))
 	}
 }
 
+// ui's Scrollbar.setDefaultTheme draws ui's bars over every scroll view in place of the platform's, called as the bundle loads or later, and base's setTheme(null) gives the platform's back.
+func TestScrollbarDefaultThemeFromTSX(t *testing.T) {
+	source := func(load string) string {
+		return `import { mount, Scroll, Text, View } from "nsgo";
+import { Scrollbar as BaseScrollbar } from "nsgo/base";
+import { Scrollbar } from "nsgo/ui";
+` + load + `
+mount(() => <View style={{ width: 390, height: 400 }}>
+	<Scroll testID="scroll" style={{ height: 200 }}><View style={{ height: 1200 }} /></Scroll>
+	<Text testID="default" onPress={() => Scrollbar.setDefaultTheme()}>Default</Text>
+	<Text testID="platform" onPress={() => BaseScrollbar.setTheme(null)}>Platform</Text>
+</View>);`
+	}
+	phone := nsgotest.Environment(core.Environment{OS: core.OSIOS, Idiom: core.IdiomPhone})
+	platformBar := func(app *nsgotest.App) bool {
+		_, ok := app.ScrollHandle("id:scroll")
+		return ok
+	}
+	app := run(t, source(""), phone, nsgotest.Size(390, 400))
+	if !platformBar(app) {
+		t.Fatal("without a theme the platform's bar is gone")
+	}
+	app.Press("id:default")
+	if platformBar(app) {
+		t.Error("setDefaultTheme left the platform's bar")
+	}
+	app.Press("id:platform")
+	if !platformBar(app) {
+		t.Error("setTheme(null) did not give the platform's bar back")
+	}
+	if platformBar(run(t, source("Scrollbar.setDefaultTheme();"), phone, nsgotest.Size(390, 400))) {
+		t.Error("setDefaultTheme before mount left the platform's bar")
+	}
+	if decls := tsx.Declarations()["types/nsgo/ui.d.ts"]; !strings.Contains(decls, "setDefaultTheme(): void") {
+		t.Error("nsgo/ui does not declare Scrollbar.setDefaultTheme(): void")
+	}
+}
+
 // ui's Settings decodes nested JSX controls inside its categories, syncs
 // category and query props/events, searches across categories, and adapts to
 // narrow layout inside SettingsDialog.

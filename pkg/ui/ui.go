@@ -278,6 +278,10 @@ func registerMoreControls(module string, openReason tsx.Option) {
 	tsx.Register(module, map[string]core.Node{"HStack": HStack{}, "Wrap": ui.Wrap{}}, options()...)
 	tsx.Register(module, map[string]core.Node{"Scrollbar": ui.Scrollbar{}}, options(
 		tsx.Flag("Horizontal", "axis", "horizontal", `"horizontal" | "vertical"`))...)
+	// As base's Scrollbar.setTheme, it restyles the whole window's scroll bars, so sandboxes do not get it.
+	tsx.RegisterStatics(module, "Scrollbar", map[string]any{"setDefaultTheme": func(cx *core.Scope) {
+		base.SetScrollbarTheme(cx, ui.ScrollbarTheme(cx))
+	}})
 	tsx.Register(module, map[string]core.Node{"Settings": Settings{}}, options(
 		tsx.Event("OnCategoryChange", "category"), tsx.Event("OnQueryChange", "query"))...)
 	tsx.Register(module, map[string]core.Node{"ListRow": ui.ListRow{}, "Masonry": ui.Masonry{}}, options()...)

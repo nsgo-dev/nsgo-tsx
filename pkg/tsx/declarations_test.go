@@ -37,6 +37,13 @@ func TestReactivityTypeDeclarations(t *testing.T) {
   type ResourceState,
   type Signal,
 } from "nsgo";
+import { Scrollbar as BaseScrollbar, TextView } from "nsgo/base";
+import { Scrollbar } from "nsgo/ui";
+
+// statics of components
+Scrollbar.setDefaultTheme();
+BaseScrollbar.setTheme(null);
+const plain = (doc: Parameters<typeof TextView.plainText>[0]): string => TextView.plainText(doc);
 
 function App() {
   const count = signal(1);

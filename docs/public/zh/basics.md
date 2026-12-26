@@ -67,6 +67,7 @@ function Screen() {
 - 使用 `dark:`、`active:`、`hover:` 前缀响应主题与交互状态。
 - 在 JSX 属性中传入函数 `() => ({ ... })` 或直接调用信号，即可保持样式响应式更新。
 - 使用 `token("accent")` 读取当前应用主题中的令牌值。
+- 在 `App.tsx` 顶部调用 `nsgo/ui` 的 `Scrollbar.setDefaultTheme()`，即可用 NSGo 的悬浮滚动条替换平台自带的滚动条，它只在视图滚动时显示。
 
 ## 条件渲染与列表循环
 

@@ -385,12 +385,13 @@ func TestSandboxImportsOnlyWhatItIsGiven(t *testing.T) {
 	class: async () => typeof (await import("nsgo/base")).SandboxHiddenClass,
 	static: async () => typeof (await import("nsgo/base")).Button.sandboxHidden,
 	theme: async () => typeof (await import("nsgo/base")).Scrollbar.setTheme,
+	defaultTheme: async () => typeof (await import("nsgo/ui")).Scrollbar.setDefaultTheme,
 	scheme: async () => typeof (await import("nsgo")).setColorScheme,
 	exit: async () => typeof (await import("nsgo/mobile")).BackHandler.exitApp,
 	app: async () => typeof (await import("sandboxtest")).Marker,
 	`
 	got := results(t, attempts, nsgopkg.Capabilities{}, tsx.Sandbox{})
-	for _, k := range []string{"fn", "component", "class", "static", "theme", "scheme", "exit"} {
+	for _, k := range []string{"fn", "component", "class", "static", "theme", "defaultTheme", "scheme", "exit"} {
 		if got[k] != "undefined" {
 			t.Errorf("by default, %s is %s", k, got[k])
 		}
@@ -399,8 +400,8 @@ func TestSandboxImportsOnlyWhatItIsGiven(t *testing.T) {
 		t.Fatalf("by default: %v", got)
 	}
 	got = results(t, attempts, nsgopkg.Capabilities{}, tsx.Sandbox{Modules: []string{"nsgo/base.sandboxSecret", "nsgo/base.SandboxHidden",
-		"nsgo/base.SandboxHiddenClass", "nsgo/base.Button.sandboxHidden", "nsgo.setColorScheme", "nsgo/mobile.BackHandler.exitApp", "sandboxtest"}})
-	for _, k := range []string{"fn", "component", "class", "static", "scheme", "exit", "app"} {
+		"nsgo/base.SandboxHiddenClass", "nsgo/base.Button.sandboxHidden", "nsgo/ui.Scrollbar.setDefaultTheme", "nsgo.setColorScheme", "nsgo/mobile.BackHandler.exitApp", "sandboxtest"}})
+	for _, k := range []string{"fn", "component", "class", "static", "defaultTheme", "scheme", "exit", "app"} {
 		if got[k] != "function" {
 			t.Errorf("given, %s is %s", k, got[k])
 		}

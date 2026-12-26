@@ -67,6 +67,7 @@ function Screen() {
 - Prefix classes with `dark:`, `active:` or `hover:` for theme and interaction states.
 - Pass a function `() => ({ ... })` or call signals directly inside JSX props so style updates stay reactive.
 - Use `token("accent")` to read values from your app theme.
+- Call `Scrollbar.setDefaultTheme()` from `nsgo/ui` at the top of `App.tsx` to draw NSGo's overlay scroll bars, which show while a view scrolls, in place of the platform's.
 
 ## Render conditionally and loop over arrays
 
