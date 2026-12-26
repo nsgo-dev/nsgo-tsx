@@ -311,6 +311,7 @@ nsgo/base.Scrollbar
 nsgo/base.Select
 nsgo/base.Sheet
 nsgo/base.Slider
+nsgo/base.SplitView
 nsgo/base.Submenu
 nsgo/base.SwipeActions
 nsgo/base.Switch
@@ -433,6 +434,7 @@ nsgo/ui.SkeletonContent
 nsgo/ui.Slider
 nsgo/ui.Spacer
 nsgo/ui.Spinner
+nsgo/ui.SplitView
 nsgo/ui.Stepper
 nsgo/ui.Submenu
 nsgo/ui.SwipeActions

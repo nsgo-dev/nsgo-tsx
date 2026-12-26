@@ -111,9 +111,7 @@ var excludedControls = map[string]map[string]string{
 		"ColorChannels":     "a part of ColorPicker: it reads the picker's state from the scope (colorStateOf), so it shows nowhere else, and NSH exports no such part (website/modules/nsh-base.md:30, the nsh/base imports)",
 		"ColorCopyMenu":     "a part of ColorPicker, as ColorChannels is: it copies the picker's color, and NSH exports no such part (website/modules/nsh-base.md:30)",
 		"ColorNotationMenu": "a part of ColorPicker, as ColorChannels is: it chooses the notation the picker's fields spell the color in, and NSH exports no such part (website/modules/nsh-base.md:30)",
-		"MenuButton":        "not registered in nsgo/base yet (#92): its Items prop returns []core.MenuItem, which needs a menuItems prop binding and MenuItem declarations in nsgo/base",
 		"ResizeHandle":      "a part of ResizablePanelGroup, which places and drags it; NSH keeps resize_handle in Rust (crates/nsh-base/src/lib.rs:224) and exports none from nsh/base (website/modules/nsh-base.md:30)",
-		"SplitView":         "not registered in nsgo/base yet (#92): needs ColumnVisibility enum and SplitColumnWidth optional-field registration with slot and layout tests",
 		"SuggestList":       "it shows a core.Suggest, the query a Go text field owns, which JS cannot make yet; NSH has no SuggestList (no suggest module in crates/nsh-base/src, and none in website/modules/nsh-base.md:30)",
 		"TokenInput":        "it edits a base.TokenDraft and takes a base.TokenInputState, Go values JS cannot make yet; ui/chat's Composer holds one in Go",
 	},
@@ -123,7 +121,6 @@ var excludedControls = map[string]map[string]string{
 		"LinkHint":     "a tooltip part ui.Link renders as the pointer rests on it, not a component an app places",
 		"Press":        "the press behavior ui's buttons and rows are built on: it draws the app's children, and NSH's pressable is core's, not a component (crates/nsh-core/src, no Press in website/modules/nsh-base.md:30)",
 		"ResizeHandle": "a part of ResizablePanelGroup, as base.ResizeHandle is; NSH exports none from nsh/base (website/modules/nsh-base.md:30)",
-		"SplitView":    "not registered in nsgo/ui yet (#92): styled wrapper over base.SplitView, awaiting base.SplitView registration",
 		"SuggestList":  "it shows a core.Suggest, the query a Go text field owns, which JS cannot make yet; NSH has no SuggestList (no suggest module in crates/nsh-base/src, and none in website/modules/nsh-base.md:30)",
 	},
 }

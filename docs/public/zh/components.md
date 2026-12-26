@@ -66,6 +66,43 @@ function App() {
 }
 ```
 
+## 分栏、菜单与面板
+
+```tsx
+import { signal, Text } from "nsgo";
+import { MenuButton, type SheetDetent } from "nsgo/base";
+import { Sheet, SplitView } from "nsgo/ui";
+
+function Mail() {
+  const columns = signal<"all" | "doubleColumn" | "detailOnly">("all");
+  const filters = signal(false);
+  const detent = signal<SheetDetent>("medium");
+  return (
+    <>
+      <SplitView
+        visibility={columns()}
+        onVisibilityChange={(e) => columns.set(e.visibility)}
+        compactWidth={600}
+        sidebarWidth={{ ideal: 240, max: 320 }}
+        sidebar={<Folders />}
+        content={<Messages onOpen={() => columns.set("detailOnly")} />}
+        detail={<Message />}
+      />
+      <MenuButton items={[{ label: "Filter…", onSelect: () => filters.set(true) }, { type: "separator" }, { label: "Archive", onSelect: archive }]}>
+        <Text>More</Text>
+      </MenuButton>
+      <Sheet open={filters()} onOpenChange={(e) => filters.set(e.open)} detents={[240, "medium", "large"]} detent={detent()} onDetentChange={(e) => detent.set(e.detent)} grabber>
+        <Filters />
+      </Sheet>
+    </>
+  );
+}
+```
+
+- `<SplitView>` 显示两栏，设了 `content` 则显示三栏，用户可以在 `sidebarWidth` 和 `contentWidth` 的范围内调整宽度；窗口窄于 `compactWidth` 时，只显示 `visibility` 所显示的第一栏。
+- `<MenuButton>` 在按钮下方打开系统菜单，菜单项的写法与 `Menu.popup` 相同。Web 上没有系统菜单，请改用 `<Menu>`。沙盒只有在 `Sandbox.Modules` 列出 `nsgo/base.MenuButton` 时才能使用它。
+- 底部 `<Sheet>` 设了 `detents` 后会停在这些高度：`"medium"`、`"large"`、以点为单位的高度，或占可用空间比例的 `{ fraction }`。`nsgo/ui` 的 `<Dialog>` 在手机上以面板显示时同样支持。
+
 ## 内置模块
 
 | 模块 | 提供内容 | Go 副作用导入 |

@@ -499,3 +499,53 @@ mount(App);`
 		t.Fatalf("after unsub: log = %q, want %q", got, "log:back;fwd;unsub;")
 	}
 }
+
+// In an isolated sandbox a SplitView and a sheet's detents work, and MenuButton is withheld.
+func TestWebIsolatedSplitViewAndSheetDetents(t *testing.T) {
+	const src = `import { mount, signal, Text } from "nsgo";
+import { Sheet, SplitView, type SheetDetent } from "nsgo/base";
+import * as base from "nsgo/base";
+
+function App() {
+	const visibility = signal<"all" | "doubleColumn" | "detailOnly">("all");
+	const detent = signal<SheetDetent>(200);
+	return <>
+		<SplitView testID="iso-split" visibility={visibility()} sidebarWidth={{ ideal: 120 }} style={{ flexGrow: 1 }}
+			sidebar={<Text testID="iso-hide" onPress={() => visibility.set("detailOnly")}>Hide</Text>}
+			detail={<Text testID="iso-detail">{() => visibility() + " " + typeof (base as Record<string, unknown>).MenuButton}</Text>} />
+		<Sheet open={visibility() === "detailOnly"} detents={[200, { fraction: 0.5 }]} detent={detent()} grabber grabberAccessibilityLabel="Size" grabberStyle={{ height: 20 }}
+			onDetentChange={(e) => detent.set(e.detent)}><Text testID="iso-detent">{() => "at " + JSON.stringify(detent())}</Text></Sheet>
+	</>;
+}
+mount(App);`
+	code, err := bundler.Compile(fstest.MapFS{"App.tsx": {Data: []byte(src)}}, "App.tsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, _ := nsgopkg.GenerateKey()
+	release, _ := nsgopkg.GenerateKey()
+	cert, err := nsgopkg.Certify(root, release.Public().(ed25519.PublicKey), []string{"com.example.*"}, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := nsgopkg.Build(nsgopkg.Contents{App: nsgopkg.App{ID: "com.example.columns", Build: 1}, Source: code, Capabilities: nsgopkg.Capabilities{}}, release, cert)
+	if err != nil {
+		t.Fatal(err)
+	}
+	trust := nsgopkg.NewTrust()
+	trust.AddRoot(root.Public().(ed25519.PublicKey))
+	p, err := trust.Verify(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		return tsx.View{Package: p}
+	})
+	app.WaitFor("text:all undefined", 10*time.Second)
+	app.Press("id:iso-hide")
+	app.WaitFor("text:at 200", 5*time.Second)
+	app.WaitUntil(5*time.Second, func() bool { return !app.Exists("id:iso-split-sidebar") })
+	app.Press("role:adjustable Size")
+	app.WaitFor(`text:at {"fraction":0.5}`, 5*time.Second)
+}

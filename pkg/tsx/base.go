@@ -49,6 +49,8 @@ var enumOptions = []Option{
 		"longPress": base.ReasonLongPress}),
 	Enum(map[string]base.AlertPresentation{"alert": base.AlertPresentAlert,
 		"actionSheet": base.AlertPresentActionSheet}),
+	Enum(map[string]base.ColumnVisibility{"all": base.AllColumns, "doubleColumn": base.DoubleColumn,
+		"detailOnly": base.DetailOnly}),
 	Enum(roles),
 }
 
@@ -57,6 +59,9 @@ func init() {
 	Optional[core.TimingConfig]("Duration", "Easing", "Delay")
 	Optional[core.SpringConfig]("Stiffness", "Damping", "Mass", "Velocity")
 	Optional[core.AccessibilityValue]("Min", "Max", "Now")
+	Optional[base.SplitColumnWidth]("Min", "Ideal", "Max")
+	Convert("SheetDetent", `/** A height a bottom sheet rests at: half the viewport, all the room below the top safe area, a height in points, or a share (0 to 1) of that room. */
+export type SheetDetent = "medium" | "large" | number | { fraction: number };`, readDetent, writeDetent)
 	Optional[datatable.Column]("Width", "MinWidth", "MaxWidth", "FitPadding")
 	Fields[datatable.Column](map[string]string{"NoResize": "resizable", "NoMove": "movable", "NoSelect": "selectable"})
 	Required[datatable.Dump]("Headers", "Rows")
@@ -136,12 +141,54 @@ export interface DataTableSort { key: string; direction?: DataTableSortDirection
 		"TableCaption":        base.TableCaption{},
 		"Tooltip":             base.Tooltip{},
 	}, slices.Concat(enumOptions, baseRenames, []Option{SandboxSafe()})...)
-	// SheetDetent has no exported fields or accessors for TSX to inspect in OnDetentChange yet (#92).
 	Register("nsgo/base", map[string]core.Node{"Sheet": base.Sheet{}},
-		slices.Concat(enumOptions, baseRenames, []Option{Omit("Detents", "Detent", "DefaultDetent", "OnDetentChange"), SandboxSafe()})...)
+		slices.Concat(enumOptions, baseRenames, []Option{Event("OnDetentChange", "detent"), SandboxSafe()})...)
+	Register("nsgo/base", map[string]core.Node{"SplitView": base.SplitView{}},
+		slices.Concat(enumOptions, baseRenames, []Option{Event("OnVisibilityChange", "visibility"), SandboxSafe()})...)
+	// A menu item's role acts on the whole app, as quit and hideOthers do, so sandboxes get MenuButton only as Sandbox.Modules names it, as they do nsgo/desktop's Menu.
+	Register("nsgo/base", map[string]core.Node{"MenuButton": base.MenuButton{}}, slices.Concat(enumOptions, baseRenames, []Option{
+		custom("Items", func(p *props, v reflect.Value) {
+			v.Set(reflect.ValueOf(func() []core.MenuItem { return p.r.menuItems(p.get("items")) }))
+		}, `items?: readonly (import("./desktop").MenuItem | null | undefined | false)[]`)})...)
 	Register("nsgo/base", map[string]core.Node{"DataTable": datatable.DataTable{}}, slices.Concat(enumOptions, baseRenames, []Option{TypePrefix("DataTable"), SandboxSafe()})...)
 	Register("nsgo/base", map[string]core.Node{"Toast": toast.Toast{}}, slices.Concat(enumOptions, baseRenames, []Option{TypePrefix("Toast"), SandboxSafe()})...)
 	Register("nsgo/base", map[string]core.Node{"DockArea": dock.Area{}}, slices.Concat(enumOptions, baseRenames, dockOptions, []Option{TypePrefix("Dock"), SandboxSafe()})...)
+}
+
+// readDetent reads a SheetDetent from JS; what is none of its forms is no detent, which a sheet takes for its smallest.
+func readDetent(v any) base.SheetDetent {
+	switch d := v.(type) {
+	case string:
+		switch d {
+		case "medium":
+			return base.DetentMedium
+		case "large":
+			return base.DetentLarge
+		}
+	case int64, float64:
+		return base.DetentHeight(core.Points(jsNumber(d)))
+	case map[string]any:
+		if f, ok := d["fraction"]; ok {
+			return base.DetentFraction(jsNumber(f))
+		}
+	}
+	return base.SheetDetent{}
+}
+
+func writeDetent(d base.SheetDetent) any {
+	if h, ok := d.Height(); ok {
+		return js32(h)
+	}
+	if f, ok := d.Fraction(); ok {
+		return map[string]any{"fraction": f}
+	}
+	switch d {
+	case base.DetentMedium:
+		return "medium"
+	case base.DetentLarge:
+		return "large"
+	}
+	return nil
 }
 
 // baseRenames are the props whose NSH names base's fields do not give,

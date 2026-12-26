@@ -66,6 +66,43 @@ function App() {
 }
 ```
 
+## Lay out columns, menus and sheets
+
+```tsx
+import { signal, Text } from "nsgo";
+import { MenuButton, type SheetDetent } from "nsgo/base";
+import { Sheet, SplitView } from "nsgo/ui";
+
+function Mail() {
+  const columns = signal<"all" | "doubleColumn" | "detailOnly">("all");
+  const filters = signal(false);
+  const detent = signal<SheetDetent>("medium");
+  return (
+    <>
+      <SplitView
+        visibility={columns()}
+        onVisibilityChange={(e) => columns.set(e.visibility)}
+        compactWidth={600}
+        sidebarWidth={{ ideal: 240, max: 320 }}
+        sidebar={<Folders />}
+        content={<Messages onOpen={() => columns.set("detailOnly")} />}
+        detail={<Message />}
+      />
+      <MenuButton items={[{ label: "Filter…", onSelect: () => filters.set(true) }, { type: "separator" }, { label: "Archive", onSelect: archive }]}>
+        <Text>More</Text>
+      </MenuButton>
+      <Sheet open={filters()} onOpenChange={(e) => filters.set(e.open)} detents={[240, "medium", "large"]} detent={detent()} onDetentChange={(e) => detent.set(e.detent)} grabber>
+        <Filters />
+      </Sheet>
+    </>
+  );
+}
+```
+
+- `<SplitView>` shows two columns, or three with `content`, the user resizing them within `sidebarWidth` and `contentWidth`; in a window narrower than `compactWidth` it shows the first column `visibility` shows.
+- `<MenuButton>` opens the system's menu below it, with the items `Menu.popup` takes. The web shows no system menu: use `<Menu>` there. A sandbox gets it only when `Sandbox.Modules` names `nsgo/base.MenuButton`.
+- A bottom `<Sheet>` with `detents` rests at those heights: `"medium"`, `"large"`, a height in points or `{ fraction }` of the room. `<Dialog>` in `nsgo/ui` takes them for the sheet it shows on phones.
+
 ## Built-in modules
 
 | Module | What it provides | Go side-effect import |

@@ -199,9 +199,8 @@ func init() {
 		"SkeletonContent": ui.SkeletonContent{}, "Spacer": Spacer{}, "Spinner": ui.Spinner{}, "Submenu": ui.Submenu{},
 		"ToggleGroup": ui.ToggleGroup{}, "Toolbar": ui.Toolbar{}, "ToolbarGroup": ui.ToolbarGroup{}, "ToolbarSeparator": ui.ToolbarSeparator{},
 	}, options(tsx.Omit("Scroll"))...)
-	// SheetDetent has no exported fields or accessors for TSX to inspect in OnDetentChange yet (#92).
-	tsx.Register(module, map[string]core.Node{"Sheet": ui.Sheet{}},
-		options(tsx.Omit("Detents", "Detent", "DefaultDetent", "OnDetentChange"))...)
+	tsx.Register(module, map[string]core.Node{"Sheet": ui.Sheet{}}, options(tsx.Event("OnDetentChange", "detent"))...)
+	tsx.Register(module, map[string]core.Node{"SplitView": ui.SplitView{}}, options(tsx.Event("OnVisibilityChange", "visibility"))...)
 	tsx.Register(module, map[string]core.Node{"Checkbox": ui.Checkbox{}, "Radio": ui.Radio{}, "Switch": ui.Switch{}},
 		options(tsx.Event("OnChange", "checked"), tsx.Event("OnChangeEvent", "checked", "press"))...)
 	tsx.Register(module, map[string]core.Node{"ToggleButton": ui.ToggleButton{}}, options(tsx.Event("OnChange", "on"))...)
@@ -223,9 +222,7 @@ func init() {
 		"AlertDialog": ui.AlertDialog{}, "ContextMenu": ui.ContextMenu{}, "HoverCard": ui.HoverCard{}, "Menu": ui.Menu{},
 		"Popover": ui.Popover{}, "Tooltip": ui.Tooltip{},
 	}, options(openReason)...)
-	// SheetDetent has no exported fields or accessors for TSX to inspect in OnDetentChange yet (#92).
-	tsx.Register(module, map[string]core.Node{"Dialog": ui.Dialog{}},
-		options(openReason, tsx.Omit("Detents", "Detent", "DefaultDetent", "OnDetentChange"))...)
+	tsx.Register(module, map[string]core.Node{"Dialog": ui.Dialog{}}, options(openReason, tsx.Event("OnDetentChange", "detent"))...)
 	tsx.Register(module, map[string]core.Node{"Command": ui.Command{}, "CommandDialog": ui.CommandDialog{}},
 		options(openReason, tsx.Omit("Filter", "Ref"), tsx.Event("OnSelect", "id"), tsx.Event("OnQueryChange", "query"),
 			tsx.Event("OnHighlightChange", "highlighted"))...)
