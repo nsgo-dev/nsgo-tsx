@@ -628,7 +628,7 @@ mount(() => <Canvas testID="c" style={{ width: 100, height: 50 }} draw={(ctx) =>
 	var got []core.ImageSampling
 	for _, op := range app.Find("id:c").Ops {
 		if op.Kind == core.DrawImage {
-			got = append(got, op.Sampling)
+			got = append(got, op.Sampling())
 		}
 	}
 	want := []core.ImageSampling{core.ImageSamplingSmooth, core.ImageSamplingNearest, core.ImageSamplingNearest, core.ImageSamplingSmooth}
@@ -655,7 +655,7 @@ mount(() => <Canvas testID="c" style={{ width: 100, height: 50 }} draw={(ctx) =>
 	var got []core.TextRendering
 	for _, op := range app.Find("id:c").Ops {
 		if op.Kind == core.DrawFillText || op.Kind == core.DrawStrokeText {
-			got = append(got, op.TextRendering)
+			got = append(got, op.TextRendering())
 		}
 	}
 	want := []core.TextRendering{core.TextRenderingAuto, core.TextRenderingGeometricPrecision,
@@ -679,11 +679,11 @@ mount(() => <Canvas testID="canvas" style={{ width: 100, height: 50 }} draw={cx 
 	tint := ops[0]
 	img := v.Drawing.Image(&tint)
 	if tint.Kind != core.DrawImage || img == nil || img.URI != "asset:/sprite.png" ||
-		!tint.Tinted || tint.Color != 0x4080c080 || tint.X1 != 4 || tint.Y1 != 3 || tint.X2 != 2 || tint.Y2 != 1 ||
+		!tint.Tinted() || tint.Color != 0x4080c080 || tint.X1 != 4 || tint.Y1 != 3 || tint.X2 != 2 || tint.Y2 != 1 ||
 		tint.X != 10 || tint.Y != 20 || tint.W != 30 || tint.H != 40 {
 		t.Errorf("tinted image recorded as %+v", tint)
 	}
-	if ops[1].Kind != core.DrawImage || ops[1].Tinted {
+	if ops[1].Kind != core.DrawImage || ops[1].Tinted() {
 		t.Errorf("next image recorded as %+v", ops[1])
 	}
 }

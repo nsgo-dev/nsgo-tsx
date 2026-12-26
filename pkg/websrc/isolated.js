@@ -1715,6 +1715,8 @@
     "nsgo.host.on",
     "nsgo.keymap.bind",
     "nsgo/mobile.BackHandler.onBackPress",
+    "nsgo/mobile.BackHandler.onForwardPress",
+    "nsgo/mobile.BackHandler.onSwipeNav",
     "nsgo.Notifications.on",
     "nsgo.Purchases.on",
     "nsgo.UrlScheme.on",

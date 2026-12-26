@@ -427,3 +427,75 @@ mount(App);`
 	})
 	app.WaitFor("text:idle:", 5*time.Second)
 }
+
+func TestWebIsolatedBackHandlerForwardAndIgnoreEscape(t *testing.T) {
+	const src = `import { mount, signal, Text, View } from "nsgo";
+import { Input } from "nsgo/base";
+import { BackHandler } from "nsgo/mobile";
+
+function App() {
+	const log = signal("");
+	const append = (s: string) => log.set(log() + s + ";");
+	const stopBack = BackHandler.onBackPress(() => {
+		append("back");
+		return true;
+	}, { ignoreEscape: true });
+	const stopFwd = BackHandler.onForwardPress(() => {
+		append("fwd");
+		return true;
+	});
+	const stopSwipe = BackHandler.onSwipeNav(() => {
+		append("swipe");
+	});
+	return <View style={{ flex: 1 }}>
+		<Input testID="iso-nav-field" />
+		<Text testID="iso-nav-unsub" onPress={() => {
+			stopBack();
+			stopFwd();
+			stopSwipe();
+			append("unsub");
+		}}>Unsub</Text>
+		<Text testID="iso-nav-log">{() => "log:" + log()}</Text>
+	</View>;
+}
+mount(App);`
+	code, err := bundler.Compile(fstest.MapFS{"App.tsx": {Data: []byte(src)}}, "App.tsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, _ := nsgopkg.GenerateKey()
+	release, _ := nsgopkg.GenerateKey()
+	cert, err := nsgopkg.Certify(root, release.Public().(ed25519.PublicKey), []string{"com.example.*"}, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := nsgopkg.Build(nsgopkg.Contents{App: nsgopkg.App{ID: "com.example.nav", Build: 1}, Source: code, Capabilities: nsgopkg.Capabilities{}}, release, cert)
+	if err != nil {
+		t.Fatal(err)
+	}
+	trust := nsgopkg.NewTrust()
+	trust.AddRoot(root.Public().(ed25519.PublicKey))
+	p, err := trust.Verify(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		return tsx.View{Package: p}
+	})
+	app.WaitFor("id:iso-nav-field", 10*time.Second)
+	app.Focus("id:iso-nav-field")
+	app.Key("escape")
+	app.Back()
+	app.Forward()
+	app.WaitFor("text:log:back;fwd;", 5*time.Second)
+
+	app.Press("id:iso-nav-unsub")
+	app.WaitFor("text:log:back;fwd;unsub;", 5*time.Second)
+	app.Back()
+	app.Forward()
+	app.Settle()
+	if got := app.Find("id:iso-nav-log").Text; got != "log:back;fwd;unsub;" {
+		t.Fatalf("after unsub: log = %q, want %q", got, "log:back;fwd;unsub;")
+	}
+}

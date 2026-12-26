@@ -63,9 +63,8 @@ type RichRect struct{ X, Y, Width, Height float64 }
 type RichSuggestion struct {
 	Active   bool
 	Query    string
+	Text     string
 	From, To int
-	LastKey  string
-	KeyCount int
 }
 
 var origins = []string{"user", "input", "paste", "drop", "remote", "history", "plugin", "api"}
@@ -311,7 +310,7 @@ func (e *Editor) CoordsAtPos(pos int) (RichRect, bool, error) {
 	if err := e.checkPos(pos); err != nil {
 		return RichRect{}, false, err
 	}
-	r, ok := e.s.CoordsAtPos(pos)
+	r, ok := e.s.CoordsAtPos(pos, 1)
 	return rect(r), ok, nil
 }
 
@@ -330,7 +329,7 @@ func (e *Editor) PageCoordsAtPos(pos int) (RichRect, bool, error) {
 	if err := e.checkPos(pos); err != nil {
 		return RichRect{}, false, err
 	}
-	r, ok := e.s.PageCoordsAtPos(pos)
+	r, ok := e.s.PageCoordsAtPos(pos, 1)
 	return rect(r), ok, nil
 }
 
@@ -364,7 +363,7 @@ func (e *Editor) Suggestion(key string) (RichSuggestion, bool) {
 	if s == nil {
 		return RichSuggestion{}, false
 	}
-	return RichSuggestion{Active: s.Active, Query: s.Query, From: s.From, To: s.To, LastKey: s.LastKey, KeyCount: s.KeyCount}, true
+	return RichSuggestion{Active: s.Active, Query: s.Query, Text: s.Text, From: s.From, To: s.To}, true
 }
 
 // UndoDepth and RedoDepth count the steps undo and redo can take.

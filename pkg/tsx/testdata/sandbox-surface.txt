@@ -476,6 +476,8 @@ nsgo/ui/chat.Shimmer
 nsgo/ui/chat.Turn
 nsgo/mobile.BackHandler
 nsgo/mobile.BackHandler.onBackPress
+nsgo/mobile.BackHandler.onForwardPress
+nsgo/mobile.BackHandler.onSwipeNav
 nsgo/mobile.Haptics
 nsgo/mobile.Haptics.impact
 nsgo/mobile.Haptics.notification
