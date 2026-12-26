@@ -279,8 +279,7 @@ mount(() => <View style={{ width: 390, height: 400 }}>
 	}
 	phone := nsgotest.Environment(core.Environment{OS: core.OSIOS, Idiom: core.IdiomPhone})
 	platformBar := func(app *nsgotest.App) bool {
-		_, ok := app.ScrollHandle("id:scroll")
-		return ok
+		return !app.Find("id:scroll").Scroll.HideIndicator
 	}
 	app := run(t, source(""), phone, nsgotest.Size(390, 400))
 	if !platformBar(app) {
