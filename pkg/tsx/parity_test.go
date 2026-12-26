@@ -119,9 +119,11 @@ var excludedControls = map[string]map[string]string{
 	},
 	"github.com/nsgo-dev/nsgo/ui": {
 		"Cell":         "a layout part ui's own rows and lists build their cells with, not a component an app places",
+		"CheckMark":    "a glyph part ui's checked Checkbox draws inside its box, not a standalone component an app places",
 		"LinkHint":     "a tooltip part ui.Link renders as the pointer rests on it, not a component an app places",
 		"Press":        "the press behavior ui's buttons and rows are built on: it draws the app's children, and NSH's pressable is core's, not a component (crates/nsh-core/src, no Press in website/modules/nsh-base.md:30)",
 		"ResizeHandle": "a part of ResizablePanelGroup, as base.ResizeHandle is; NSH exports none from nsh/base (website/modules/nsh-base.md:30)",
+		"SplitView":    "not registered in nsgo/ui yet (#92): styled wrapper over base.SplitView, awaiting base.SplitView registration",
 		"SuggestList":  "it shows a core.Suggest, the query a Go text field owns, which JS cannot make yet; NSH has no SuggestList (no suggest module in crates/nsh-base/src, and none in website/modules/nsh-base.md:30)",
 	},
 }

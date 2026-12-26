@@ -112,16 +112,65 @@ func tabBarFace(p *props) core.Node {
 	}
 }
 
-// backHandler is BackHandler: onBackPress(listener) adds a listener of Android's back button, removed by what it returns or with the owner it was added under; exitApp ends the app, and is withheld from sandboxes (appWide).
+// backHandler is BackHandler: onBackPress(listener, options?) adds a listener of back navigation, onForwardPress(listener) adds a listener of forward navigation, and onSwipeNav(listener) streams live desktop trackpad horizontal swipe progress, each removed by what it returns or with the owner it was added under; exitApp ends the app, and is withheld from sandboxes (appWide).
 func (r *runtime) backHandler() js.Value {
 	o := r.vm.NewObject()
 	_ = o.Set("onBackPress", r.function(func(call js.FunctionCall) js.Value {
 		fn := arg(call, 0)
+		var opts core.BackOptions
+		if optArg := arg(call, 1); defined(optArg) {
+			opts.IgnoreEscape = r.options(optArg).bool("ignoreEscape", false)
+		}
 		owner := r.cx.Child()
 		owner.Run(func() {
-			owner.OnBackPress(func() bool {
+			owner.OnBackPressWith(func() bool {
 				res := r.call(fn)
 				return isBool(res) && res.ToBoolean()
+			}, opts)
+		})
+		return r.function(func(js.FunctionCall) js.Value {
+			owner.Dispose()
+			return js.Undefined()
+		})
+	}))
+	_ = o.Set("onForwardPress", r.function(func(call js.FunctionCall) js.Value {
+		fn := arg(call, 0)
+		owner := r.cx.Child()
+		owner.Run(func() {
+			owner.OnForwardPress(func() bool {
+				res := r.call(fn)
+				return isBool(res) && res.ToBoolean()
+			})
+		})
+		return r.function(func(js.FunctionCall) js.Value {
+			owner.Dispose()
+			return js.Undefined()
+		})
+	}))
+	_ = o.Set("onSwipeNav", r.function(func(call js.FunctionCall) js.Value {
+		fn := arg(call, 0)
+		owner := r.cx.Child()
+		owner.Run(func() {
+			owner.OnSwipeNav(func(ev core.SwipeNavEvent) {
+				obj := r.vm.NewObject()
+				dir := "back"
+				if ev.Direction == core.SwipeNavForward {
+					dir = "forward"
+				}
+				phase := "changed"
+				switch ev.Phase {
+				case core.GestureBegan:
+					phase = "began"
+				case core.GestureEnded:
+					phase = "ended"
+				case core.GestureCancelled:
+					phase = "cancelled"
+				}
+				_ = obj.Set("direction", dir)
+				_ = obj.Set("phase", phase)
+				_ = obj.Set("progress", float64(ev.Progress))
+				_ = obj.Set("committed", ev.Committed)
+				r.call(fn, obj)
 			})
 		})
 		return r.function(func(js.FunctionCall) js.Value {

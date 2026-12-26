@@ -124,11 +124,11 @@ func TableKit(options map[string]any) *Extension {
 	}}
 }
 
-// Mention is Tiptap's mention and its suggestion: char, key, allowSpaces,
-// class and the captureKeys its list takes.
+// Mention is Tiptap's mention and its suggestion: char, key, allowSpaces
+// and class.
 func Mention(options map[string]any) *Extension {
 	return &Extension{name: "mention", options: mergeDeep(nil, options), make: func(_ *Editor, o map[string]any) ([]richeditor.Extension, error) {
-		s := richeditor.SuggestionOptions{CaptureKeys: stringList(o["captureKeys"])}
+		var s richeditor.SuggestionOptions
 		s.Char, _ = o["char"].(string)
 		s.Key, _ = o["key"].(string)
 		s.Class, _ = o["class"].(string)

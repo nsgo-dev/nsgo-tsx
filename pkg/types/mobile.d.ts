@@ -21,9 +21,23 @@ export interface BackHandlerModule {
   /** Leaves the app. */
   exitApp(): void;
 }
+export interface BackPressOptions {
+  /** Skip this listener when back came from the Escape key (for example, history navigation). */
+  ignoreEscape?: boolean;
+}
+export interface SwipeNavEvent {
+  direction: "back" | "forward";
+  phase: "began" | "changed" | "ended" | "cancelled";
+  progress: number;
+  committed: boolean;
+}
 export interface BackListeners {
-  /** Listens to the back button: `listener` returns true when it handled the press; the newest listener runs first. The returned function stops listening. */
-  onBackPress(listener: () => boolean | void): () => void;
+  /** Listens to back navigation: `listener` returns true when it handled the press; the newest listener runs first. The returned function stops listening. */
+  onBackPress(listener: () => boolean | void, options?: BackPressOptions): () => void;
+  /** Listens to forward navigation (trackpad swipe, mouse forward button, Cmd-] / Option-Right): `listener` returns true when it handled the press; the newest listener runs first. The returned function stops listening. */
+  onForwardPress(listener: () => boolean | void): () => void;
+  /** Listens to live desktop trackpad horizontal navigation swipe progress. The returned function stops listening. */
+  onSwipeNav(listener: (event: SwipeNavEvent) => void): () => void;
 }
 export declare const BackHandler: BackHandlerModule & BackListeners;
 export interface HapticsModule {
