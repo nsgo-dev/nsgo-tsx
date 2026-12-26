@@ -65,6 +65,9 @@ jobs:
         run: go tool nsgo test -target web ./pkg/tsx
       - name: Test package trust in Chromium
         run: go tool nsgo test -target web ./pkg/nsgopkg
+      # The package's other tests keep an app's updates in files.
+      - name: Test extensions in Chromium
+        run: go tool nsgo test -target web -run 'Extension|Activate' ./pkg/ota
       - name: Test each example in Chromium
         run: |
           for dir in examples/*/; do

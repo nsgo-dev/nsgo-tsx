@@ -105,6 +105,8 @@ type Sandbox struct {
 	plugin bool
 	// exportView says a view renders one of its exports in place of what its entry module mounts.
 	exportView bool
+	// extension is the channel of the extension it runs (Sandbox.of).
+	extension *extensionChannel
 	// Limits are what it may use, DefaultLimits when nil.
 	Limits *Limits
 	// Capabilities are what its code may reach (a package's own); nil
@@ -116,6 +118,8 @@ type Sandbox struct {
 	// Host is the channel its host module reaches, for the Go app to
 	// answer its calls and send it events; nil gives it none.
 	Host *core.Host
+	// Extension is the app an extension package runs in, with the API object it gets; View and Load refuse an extension without it, or that does not fit it. The API takes the host channel's place, so Host is not used with it.
+	Extension *ExtensionHost
 	// OnViewRuntime receives a view's handle on the engine goroutine
 	// before the entry module runs. Load does not use it.
 	OnViewRuntime func(*ViewRuntime)
@@ -247,6 +251,7 @@ func (s Sandbox) start(cx *core.Scope, name, src string) *runtime {
 		}
 	}
 	cx.ProvideHost(s.Host)
+	s.attachExtension(cx)
 	// Its key bindings and back handlers, keymap's and BackHandler's and its Go components', fire only while the focus is in what it shows, and what it shows stays in its frame.
 	cx.Confine()
 	if s.Storage != "" {

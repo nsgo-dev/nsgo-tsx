@@ -61,7 +61,7 @@ func TestTSXAppsAreCompiledAhead(t *testing.T) {
 	if len(resp.Files) != 1 || !strings.Contains(resp.Files[0].Content, `compiler.Bundled("App.tsx", `) || !strings.Contains(resp.Files[0].Content, "Hi") {
 		t.Errorf("the bundle file %+v", resp.Files)
 	}
-	if !slices.Equal(resp.Tags, []string{"nsgo_bundled"}) || !slices.Contains(resp.LDFlags, "-X '"+compilerPath+".devServer=http://dev'") {
+	if !slices.Equal(resp.Tags, []string{"nsgo_bundled"}) || !slices.Contains(resp.LDFlags, "-X '"+devPath+".Server=http://dev'") {
 		t.Errorf("tags %q, linker flags %q", resp.Tags, resp.LDFlags)
 	}
 	// A test binary links the compiler for its own files.
@@ -277,21 +277,21 @@ func TestTSXTestsWithoutGoFiles(t *testing.T) {
 }
 
 func TestDevReloadsTSX(t *testing.T) {
-	if resp, err := watch(&toolplugin.Request{Dir: t.TempDir()}); err != nil || resp != nil {
+	if resp, err := watch(&toolplugin.Request{Dir: t.TempDir()}, settings{}); err != nil || resp != nil {
 		t.Errorf("an app without TSX entries watches %+v, %v", resp, err)
 	}
 	dir := tsxApp(t)
-	resp, err := watch(&toolplugin.Request{Dir: dir})
+	resp, err := watch(&toolplugin.Request{Dir: dir}, settings{})
 	if err != nil || !slices.Contains(resp.Watch, ".tsx") || !slices.Contains(resp.Watch, ".json") {
 		t.Fatalf("watch = %+v, %v", resp, err)
 	}
-	resp = reload(&toolplugin.Request{Dir: dir})
+	resp = reload(&toolplugin.Request{Dir: dir}, settings{})
 	if resp.Error != "" || !slices.Equal(resp.Events, []string{"App.tsx"}) || len(resp.Serve) != 1 || resp.Serve[0].Name != "App.tsx" ||
 		!strings.Contains(resp.Serve[0].Content[:64], "__nsgo_hot") {
 		t.Fatalf("reload = %+v", resp)
 	}
 	writeFiles(t, dir, map[string]string{"App.tsx": "mount(() => <Text>"})
-	if resp := reload(&toolplugin.Request{Dir: dir}); resp.Error == "" || len(resp.Events) != 0 {
+	if resp := reload(&toolplugin.Request{Dir: dir}, settings{}); resp.Error == "" || len(resp.Events) != 0 {
 		t.Errorf("a broken reload = %+v", resp)
 	}
 }

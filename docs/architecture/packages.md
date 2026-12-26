@@ -1,6 +1,6 @@
 # Signed packages
 
-How an app delivers TSX it downloads: the package format, keys, certificates, revocation and the trust store, the plugin's commands that sign them, and what the stores allow.
+How an app delivers TSX it downloads: the package format, keys, certificates, revocation and the trust store, the plugin's commands that sign them, OTA updates, extensions of an app, and what the stores allow.
 
 `pkg/nsgopkg` ports `nsh-package` on `crypto/ed25519` and `crypto/sha256` alone, so the TSX plugin links it; its package documentation holds the format, the trust model and how the format evolves. It is for code an app downloads: its own screens delivered anew, or plugins. Where packages come from, an update server or a store, is the app's; `examples/plugins` asks the user to grant a package's capabilities and installs it whole.
 
@@ -47,6 +47,25 @@ Pure-TSX over-the-air updates build on signed packages and `nsgopkg.SignDocument
   A mount error (`core.Catch` calling `RejectTrial`) or pre-confirmation crash discards the trial, records its SHA-256 in `badHashes`, and rolls back to `current` or the built-in bundle. A native upgrade with `BuiltinBuild` at or above the stored OTA build retires the older OTA slot.
 - **Host integration** (`ota.App`, `ota.AppWithConfig`): wraps `compiler.App` and runs OTA packages in `tsx.View` under `core.Catch`, pinning `Sandbox.Capabilities` to the package's declaration and defaulting `Sandbox.Grant` to empty so OTA code cannot exceed host grants.
 
+## Extension packages
+
+An extension is a package that adds to an app instead of being one. The app offers it an API object and it never imports the app's TSX, so each ships on its own schedule (`nsgopkg.Extension`, `tsx.ExtensionHost`, `ota.Extensions`).
+
+- **Kind.** The header's `extension` names the host app's ID, the `MAJOR.MINOR` of the API it was built for and, optionally, its own feed, and stands in `critical`, so a runtime older than extensions refuses the package rather than running it as an app. `tsx.View`, `tsx.Load` and an app's own `ota.Client` refuse it too, unless they are given the host it names.
+- **Fit.** `nsgopkg.ExtensionHost.Check` wants the same host and major, no newer minor, and capabilities within the host's grant; `Capabilities.Missing` errs towards refusing where it cannot tell that a narrower rule lies within a wider one. The signed manifest carries the same field, so an update that does not fit is refused before its download.
+- **A runtime of its own.** Each extension runs in the sandbox every package runs in, not in the host's runtime. In the host's, an extension could reach the app's signals and prototypes, its loops and memory would be the app's, a crash could not be told from the app's, and the web would need the page's own realm. What that costs is a synchronous API: methods return promises.
+
+  `extension.js` builds the API object inside the sandbox. Values are copied as JSON and frozen, each method calls the host over the sandbox's host channel, and a function among the arguments stays in the extension under a number the host calls it by, so nothing of either realm crosses, and the web's isolated frame carries it unchanged. The channel is the extension's alone: it needs no `host` capability, and nothing else is reachable over it.
+- **Views.** An extension's views are the components its entry exports, which the app places (`ota.Extensions.View`) and which get the API object as their `host` prop. As every `tsx.View`, each has a runtime and state of its own; what views share goes through the API or the extension's `Storage`.
+- **Activation.** `ota.Extensions.Activate` calls each entry's default export in a fixed order, one after another, each under a scope of its own, so one that throws, rejects or does not settle in time is reported and the next goes on. `ExtensionCall.OnUnload` undoes what a method added to the app.
+- **Trial and rollback.** Every extension has an `ota.Client` of its own, thus its own `pending`, `trial`, `current` and bad hashes, over one `Trust` whose build floors are by ID and whose roots are the extensions', apart from the app's own updates'. A build is marked as on trial just before it is activated and no two are at once, so a trial left over by a crash names the extension that crashed.
+
+  Packages are verified, read and written off the engine's goroutine, a trial's outcome included. `Extensions.ops` puts installs, updates and removals in order and is held over that work; `Extensions.mu`, which the engine's goroutine takes too, guards the maps alone, and `Client.Status` reads a snapshot. A client whose extension was removed stages nothing more, as another may keep that extension by then.
+
+  With `ExtensionsConfig.App`, extensions wait until the app's own launch is confirmed, so none can fail it. An app update that changes the API's major leaves the extensions it no longer fits installed and unloaded, their trial untouched, for their own updates to replace.
+- **Delivery.** Updates come from the app's feed, by ID, or else the feed the extension's package names. An app ships packages through `extensions.packages`; the build verifies each as the app will, and the app installs it through the same checks as a download. One the user removed stays removed.
+- **Development.** `nsgo dev` compiles the extensions `dev_extensions` names into the build, unsigned, under the `nsgodev` tag, runs them without a trial in place of installed ones, and reloads one when its sources change. It watches the files the app's packages embed, so an extension outside them is compiled again only with the app.
+
 ## Commands
 
 The TSX plugin's commands (`nsgo tsx <command>`, `cmd/nsgo-tsx/sign.go`) drive `pkg/nsgopkg`; NSGo's `nsgo publish` keeps store uploads. Public keys are base64 text in flags and app code; secret keys are read only from environment variables (`NSGO_ROOT_KEY`, `NSGO_RELEASE_KEY`), never files.
@@ -55,7 +74,7 @@ The TSX plugin's commands (`nsgo tsx <command>`, `cmd/nsgo-tsx/sign.go`) drive `
 | --- | --- |
 | `keygen` | Print an Ed25519 key pair (base64 public key and secret seed); writes nothing |
 | `certify` | Certify a release key for app IDs and lifetime using `NSGO_ROOT_KEY` |
-| `publish` | Compile the app's TSX entry (or re-sign an existing package) with `nsgo.yaml` metadata and strict `capabilities` into `.nsgopkg` |
+| `publish` | Compile the app's or extension's TSX entry (or re-sign an existing package) with `nsgo.yaml` metadata and strict `capabilities` into `.nsgopkg` |
 | `verify` | Verify a `.nsgopkg` against `-root` and `-revocations` (or self-check without roots) and print its metadata and capabilities |
 | `manifest` | Inspect a signed `.nsgopkg` and sign an OTA manifest with `NSGO_ROOT_KEY` or `NSGO_RELEASE_KEY` + `-cert` |
 | `verify-manifest` | Verify a signed OTA manifest against `-root` and optional `-revocations` |

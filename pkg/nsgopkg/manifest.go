@@ -45,6 +45,8 @@ type Manifest struct {
 	ExpiresAt int64 `json:"expiresAt,omitempty"`
 	// RevocationsURL is an optional HTTP(S) URL of a signed revocation list.
 	RevocationsURL string `json:"revocationsUrl,omitempty"`
+	// Extension is the package's, when it is an extension, so its host refuses one that does not fit before downloading it.
+	Extension *Extension `json:"extension,omitempty"`
 	// Certificate is present when the manifest was signed by a certified release
 	// key rather than directly by a root key.
 	Certificate *Certificate `json:"certificate,omitempty"`
@@ -120,6 +122,11 @@ func validateManifest(m *Manifest) error {
 	}
 	if m.PublishedAt <= 0 {
 		return fmt.Errorf("%w: manifest publishedAt must be positive", ErrFormat)
+	}
+	if m.Extension != nil {
+		if err := m.Extension.Check(); err != nil {
+			return err
+		}
 	}
 	if m.ExpiresAt > 0 && m.ExpiresAt < m.PublishedAt {
 		return fmt.Errorf("%w: manifest expiresAt precedes publishedAt", ErrFormat)

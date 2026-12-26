@@ -16,7 +16,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nsgo-dev/nsgo-tsx/pkg/bundler"
 	"github.com/nsgo-dev/nsgo-tsx/pkg/nsgopkg"
 	"github.com/nsgo-dev/nsgo/project"
 )
@@ -190,7 +189,7 @@ type publishOptions struct {
 	cert, entry, minRuntime, out, extra string
 }
 
-// publish compiles the app in path and signs it with NSGO_RELEASE_KEY's key, as the app of its nsgo.yaml with the capabilities of the plugin's settings there, or signs the package at path again.
+// publish compiles the app or extension in path and signs it with NSGO_RELEASE_KEY's key, as what its nsgo.yaml says it is, with the capabilities of the plugin's settings there, or signs the package at path again.
 func publish(o publishOptions, path string) error {
 	if o.cert == "" {
 		return errors.New("-cert is required")
@@ -227,28 +226,15 @@ func publish(o publishOptions, path string) error {
 	if err != nil {
 		return err
 	}
-	s, err := appSettings(cfg)
+	contents, err := compileContents(path, o.entry)
 	if err != nil {
 		return err
 	}
-	entry, err := publishEntry(cfg.Dir, o.entry)
-	if err != nil {
-		return err
-	}
-	var extra []byte
+	contents.MinRuntime = o.minRuntime
 	if o.extra != "" {
-		if extra, err = os.ReadFile(o.extra); err != nil {
+		if contents.Extra, err = os.ReadFile(o.extra); err != nil {
 			return fmt.Errorf("-extra: %w", err)
 		}
-	}
-	source, err := bundler.Compile(os.DirFS(cfg.Dir), entry)
-	if err != nil {
-		return err
-	}
-	app := nsgopkg.App{ID: cfg.ID, Name: cfg.Name, Version: cfg.Version, Build: uint64(cfg.VersionCode())}
-	contents := nsgopkg.Contents{App: app, Source: source, MinRuntime: o.minRuntime, Extra: extra}
-	if caps := s.Capabilities.Capabilities; caps != nil {
-		contents.Capabilities = *caps
 	}
 	data, err := nsgopkg.Build(contents, key, cert)
 	if err != nil {
@@ -257,7 +243,7 @@ func publish(o publishOptions, path string) error {
 	if o.out == "" {
 		o.out = filepath.Join(cfg.Build.Output, fmt.Sprintf("%s-%s%s", cfg.Name, cfg.Version, packageExt))
 	}
-	return writePackage(o.out, data, fmt.Sprintf("signed %s %s build %d", app.ID, app.Version, app.Build))
+	return writePackage(o.out, data, fmt.Sprintf("signed %s %s build %d", contents.App.ID, contents.App.Version, contents.App.Build))
 }
 
 // publishEntry is the TSX entry to compile: the one given, else the one the main package runs, else App.tsx.
@@ -345,7 +331,7 @@ func verifyPackage(o verifyOptions, path string) error {
 	} else {
 		done("verified, signed by key %s", info.KeyID)
 	}
-	detail("app %s %s build %d (%s)", info.App.ID, info.App.Version, info.App.Build, info.App.Name)
+	describePackage(info.App, info.Extension)
 	detail("signed %s, for runtime %s or newer", info.CreatedAt.Format(time.DateTime), info.MinRuntime)
 	detail("certified by root %s for %s until %s", cert.Signer, strings.Join(cert.Apps, ", "), cert.NotAfter.Format(time.DateOnly))
 	detail("sha256 %s", info.SHA256)
@@ -397,6 +383,7 @@ func writeManifest(o manifestOptions, path string) error {
 		Notes:          o.notes,
 		PublishedAt:    now.Unix(),
 		RevocationsURL: o.revocationsURL,
+		Extension:      info.Extension,
 	}
 	if o.days > 0 {
 		m.ExpiresAt = now.AddDate(0, 0, o.days).Unix()
@@ -476,7 +463,7 @@ func verifyManifest(o verifyOptions, path string) error {
 	}
 	s, _ := nsgopkg.ParseSigned(data)
 	done("verified manifest, signed by key %s", s.Signer)
-	detail("app %s %s build %d", m.AppID, m.Version, m.Build)
+	describePackage(nsgopkg.App{ID: m.AppID, Version: m.Version, Build: m.Build}, m.Extension)
 	detail("published %s, for runtime %s or newer", time.Unix(m.PublishedAt, 0).Format(time.DateTime), m.MinRuntime)
 	detail("url %s", m.URL)
 	detail("sha256 %s", m.SHA256)

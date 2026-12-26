@@ -1,0 +1,11 @@
+name: Clock
+id: dev.oneo.nsgo.plugins.clock
+version: 1.0.0
+build_number: 1
+
+plugins:
+  github.com/nsgo-dev/nsgo-tsx/cmd/nsgo-tsx:
+    extension:
+      host: dev.oneo.nsgo.plugins
+      api: "1.0"
+      entry: clock.tsx

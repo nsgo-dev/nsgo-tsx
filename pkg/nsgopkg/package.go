@@ -36,6 +36,8 @@ type Contents struct {
 	Capabilities Capabilities
 	// Extra is opaque metadata the app signs for itself.
 	Extra []byte
+	// Extension, when set, makes the package an extension of the app it names rather than an app.
+	Extension *Extension
 }
 
 // Info is what a package says of itself.
@@ -47,6 +49,8 @@ type Info struct {
 	Capabilities Capabilities
 	// Extra is opaque metadata the app signed for itself.
 	Extra []byte
+	// Extension is the app the package extends, nil for an app's own package.
+	Extension *Extension
 	// CreatedAt is when it was signed, by the release key KeyID, which
 	// Certificate certifies.
 	CreatedAt   time.Time
@@ -90,6 +94,7 @@ type header struct {
 	Critical    []string          `json:"critical,omitempty"`
 	// Capabilities is read leniently (ParseCapabilities).
 	Capabilities json.RawMessage `json:"capabilities,omitempty"`
+	Extension    *Extension      `json:"extension,omitempty"`
 }
 
 // capabilitiesKey names the capabilities in the header, and in its
@@ -97,7 +102,7 @@ type header struct {
 const capabilitiesKey = "capabilities"
 
 var (
-	headerFields = []string{"app", "minRuntime", "createdAt", "certificate", "files", "critical", capabilitiesKey}
+	headerFields = []string{"app", "minRuntime", "createdAt", "certificate", "files", "critical", capabilitiesKey, extensionKey}
 	appFields    = []string{"id", "name", "version", "build"}
 	fileFields   = []string{"path", "kind", "offset", "size", "sha256"}
 )
@@ -117,6 +122,14 @@ var now = time.Now
 func Build(contents Contents, key ed25519.PrivateKey, cert *Certificate) ([]byte, error) {
 	if err := checkApp(contents.App); err != nil {
 		return nil, err
+	}
+	if e := contents.Extension; e != nil {
+		if err := e.Check(); err != nil {
+			return nil, err
+		}
+		if contents.App.Build == 0 {
+			return nil, fmt.Errorf("%w: an extension's build must be positive", ErrFormat)
+		}
 	}
 	createdAt := now()
 	if err := checkSigner(key, cert, contents.App.ID, createdAt); err != nil {
@@ -142,7 +155,7 @@ func Build(contents Contents, key ed25519.PrivateKey, cert *Certificate) ([]byte
 	if _, _, err := ParseCapabilities(caps, true); err != nil {
 		return nil, err
 	}
-	return assemble(contents.App, min, caps, []byte(contents.Source), contents.Extra, key, cert, createdAt)
+	return assemble(contents.App, min, caps, []byte(contents.Source), contents.Extra, contents.Extension, key, cert, createdAt)
 }
 
 func checkApp(a App) error {
@@ -164,7 +177,7 @@ func checkSigner(key ed25519.PrivateKey, cert *Certificate, app string, at time.
 	return info.Covers(app, at)
 }
 
-func assemble(app App, min string, caps json.RawMessage, source, extra []byte, key ed25519.PrivateKey, cert *Certificate, at time.Time) ([]byte, error) {
+func assemble(app App, min string, caps json.RawMessage, source, extra []byte, extension *Extension, key ed25519.PrivateKey, cert *Certificate, at time.Time) ([]byte, error) {
 	sum := sha256.Sum256(source)
 	file, err := json.Marshal(fileEntry{Path: sourcePath, Kind: sourceKey, Size: uint64(len(source)), SHA256: hex.EncodeToString(sum[:])})
 	if err != nil {
@@ -179,8 +192,12 @@ func assemble(app App, min string, caps json.RawMessage, source, extra []byte, k
 		}
 		files = append(files, entry)
 	}
+	critical := []string{capabilitiesKey}
+	if extension != nil {
+		critical = append(critical, extensionKey)
+	}
 	h, err := json.Marshal(header{App: app, MinRuntime: min, CreatedAt: at.Unix(), Certificate: cert, Files: files,
-		Capabilities: caps, Critical: []string{capabilitiesKey}})
+		Capabilities: caps, Extension: extension, Critical: critical})
 	if err != nil {
 		return nil, err
 	}
@@ -299,6 +316,12 @@ func parse(data []byte) (*parsed, error) {
 	for _, f := range unknown {
 		p.ignored = append(p.ignored, "app field "+f)
 	}
+	if unknown, err = unknownExtensionFields(raw); err != nil {
+		return nil, err
+	}
+	for _, f := range unknown {
+		p.ignored = append(p.ignored, "extension field "+f)
+	}
 	return p, nil
 }
 
@@ -386,7 +409,7 @@ func (p *parsed) contents(data []byte) (*Package, [sha256.Size]byte, error) {
 		Info: Info{
 			App: p.h.App, MinRuntime: p.h.MinRuntime, CreatedAt: time.Unix(p.h.CreatedAt, 0),
 			KeyID: KeyID(cert.Key), Certificate: p.h.Certificate, SHA256: hex.EncodeToString(sum[:]),
-			Ignored: slices.Clone(p.ignored),
+			Extension: p.h.Extension, Ignored: slices.Clone(p.ignored),
 		},
 	}
 	// A package without capabilities is granted none.
@@ -452,6 +475,14 @@ func open(data []byte, roots []ed25519.PublicKey, r revoked) (*Package, [sha256.
 	}
 	if err := checkApp(p.h.App); err != nil {
 		return nil, [sha256.Size]byte{}, err
+	}
+	if e := p.h.Extension; e != nil {
+		if err := e.Check(); err != nil {
+			return nil, [sha256.Size]byte{}, err
+		}
+		if unknown, _ := unknownExtensionFields(data[prefixLen:p.dataStart]); len(unknown) > 0 {
+			return nil, [sha256.Size]byte{}, fmt.Errorf("%w: its extension needs %s, which a newer runtime knows", ErrRuntime, strings.Join(unknown, ", "))
+		}
 	}
 	if err := cert.Covers(p.h.App.ID, time.Unix(p.h.CreatedAt, 0)); err != nil {
 		return nil, [sha256.Size]byte{}, err

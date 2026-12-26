@@ -21,4 +21,6 @@
 //   - OTA packages run inside tsx.View's sandbox, bounded by the host's
 //     Sandbox.Grant (defaulting to empty capabilities when unset) so an update
 //     never gains wider capabilities than the host app grants.
+//
+// Extensions gives an app's extension packages the same, each on its own: OpenExtensions installs and lists them, Activate calls each with the app's API object, and a build that fails rolls back alone.
 package ota

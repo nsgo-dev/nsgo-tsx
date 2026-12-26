@@ -1,6 +1,6 @@
 //go:build nsgodev && js
 
-package compiler
+package devclient
 
 import "syscall/js"
 

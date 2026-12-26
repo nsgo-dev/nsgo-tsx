@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/nsgo-dev/nsgo-tsx/internal/js"
@@ -33,7 +34,11 @@ func (v View) Render(cx *core.Scope) core.Node {
 	if v.Package == nil {
 		panic("tsx: a View needs a package")
 	}
-	return Sandboxed(v.Package.App.ID, v.Package.Source(), v.Sandbox.of(v.Package), ViewOptions{Export: v.Export, Props: v.Props})(cx)
+	s, src, err := v.Sandbox.script(v.Package, v.Export)
+	if err != nil {
+		panic(err)
+	}
+	return Sandboxed(v.Package.App.ID, src, s, ViewOptions{Export: v.Export, Props: v.Props})(cx)
 }
 
 // of is s for package p.
@@ -45,6 +50,15 @@ func (s Sandbox) of(p *nsgopkg.Package) Sandbox {
 		s.Storage = p.App.ID
 	}
 	return s
+}
+
+// script is s for package p and the script it runs: p's, with what gives it the host's API when it is an extension, whose view shows its export. It refuses an extension s does not host.
+func (s Sandbox) script(p *nsgopkg.Package, export string) (Sandbox, string, error) {
+	s = s.of(p)
+	if p.Extension == nil && s.Extension == nil {
+		return s, p.Source(), nil
+	}
+	return s.ofExtension(p, export)
 }
 
 // ViewRuntime is a handle to one mounted sandboxed view. Sandbox.OnViewRuntime
@@ -138,7 +152,10 @@ func Load(cx *core.Scope, p *nsgopkg.Package, s Sandbox) (plugin *Plugin, err er
 	if cx == nil || !cx.HasTree() {
 		return nil, ErrNoTree
 	}
-	s = s.of(p)
+	s, src, err := s.script(p, "")
+	if err != nil {
+		return nil, err
+	}
 	s.plugin = true
 	// Refused before the scope runs it, which would send the panic to a Catch rather than to the caller.
 	if err := s.isolation(js.Properties().SharesPageAuthority); err != nil {
@@ -166,9 +183,9 @@ func Load(cx *core.Scope, p *nsgopkg.Package, s Sandbox) (plugin *Plugin, err er
 			}
 		})
 		if s.needsWebIsolation() {
-			r = s.startIsolated(inner, p.App.ID, p.Source(), ViewOptions{})
+			r = s.startIsolated(inner, p.App.ID, src, ViewOptions{})
 		} else {
-			r = s.start(inner, p.App.ID, p.Source())
+			r = s.start(inner, p.App.ID, src)
 		}
 	})
 	if err != nil {
@@ -188,8 +205,12 @@ const exportsGlobal = "__nsgo_exports"
 
 // Exports are the names of the functions the plugin exports.
 func (p *Plugin) Exports() []string {
+	return slices.DeleteFunc(p.exportNames(), func(name string) bool { return name == activateExport })
+}
+
+func (p *Plugin) exportNames() []string {
 	if p.r != nil && p.r.isolated != nil {
-		return p.r.isolated.exportNames()
+		return slices.Clone(p.r.isolated.exportNames())
 	}
 	if p.exports == nil {
 		return nil

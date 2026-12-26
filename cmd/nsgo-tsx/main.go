@@ -1,6 +1,6 @@
 // Command nsgo-tsx is the nsgo tool's TSX plugin (package toolplugin). An app whose go.mod declares it as a tool (go get -tool github.com/nsgo-dev/nsgo-tsx/cmd/nsgo-tsx) and whose nsgo.yaml enables it under plugins has nsgo compile its TSX ahead into its builds and a web release's site, reload it in nsgo dev without a Go build, write its declarations for editors, type-check it in nsgo check, refuse it in mini programs, and run its *.test.tsx, and an entry with the steps of standard input, in nsgo test.
 //
-// It reads the settings: capabilities, what the app's TSX may reach once signed into a package, in snake case as nsgo-tsx/pkg/nsgopkg's Capabilities; limits, which runs the app sandboxed under nsgo dev as tsx.View runs a package: within the default limits (limits: default or true), or those given as tsx.ParseLimits reads them (limits: nodes=1000,call=500ms), and held to capabilities; and theme, the app's theme file, tailwind, which extends Tailwind's theme, and status_bar, the app's default status bar, which the bundler gives the runtime.
+// It reads the settings: capabilities, what the app's TSX may reach once signed into a package, in snake case as nsgo-tsx/pkg/nsgopkg's Capabilities; limits, which runs the app sandboxed under nsgo dev as tsx.View runs a package: within the default limits (limits: default or true), or those given as tsx.ParseLimits reads them (limits: nodes=1000,call=500ms), and held to capabilities; and theme, the app's theme file, tailwind, which extends Tailwind's theme, and status_bar, the app's default status bar, which the bundler gives the runtime. extensions says what the app offers extensions (package ota's Extensions): api, the version of its extension API; roots, the keys they are trusted by; capabilities, the most one may reach; feed, the URL of their manifests; and packages, those it ships. dev_extensions are the directories of extensions nsgo dev compiles, runs and reloads beside the app. extension, in an extension's own nsgo.yaml, names its host, the api it was built for, its entry and its feed.
 //
 // Run as nsgo tsx, the extension its name makes it, it signs packages (nsgo-tsx/pkg/nsgopkg) with its commands:
 //
@@ -45,6 +45,11 @@ type settings struct {
 	Theme     string `json:"theme"`
 	Tailwind  any    `json:"tailwind"`
 	StatusBar any    `json:"status_bar"`
+	// Extensions is what the app offers extensions, nil when it runs none; DevExtensions are the directories of those nsgo dev compiles and runs beside it, which -plugin tsx.dev_extensions=[dir] gives for a run.
+	Extensions    *extensionsSetting `json:"extensions"`
+	DevExtensions []string           `json:"dev_extensions"`
+	// Extension makes what nsgo.yaml describes an extension of another app.
+	Extension *extensionSetting `json:"extension"`
 }
 
 // limits is the limits setting: true or default for the sandbox's default limits, false for none, or limits as tsx.ParseLimits reads them.
@@ -89,15 +94,19 @@ func handle(req *toolplugin.Request) (*toolplugin.Response, error) {
 	case toolplugin.Build:
 		return build(ctx, req, s)
 	case toolplugin.Test:
-		return tests(req)
+		resp, err := tests(req)
+		if err != nil {
+			return nil, err
+		}
+		return extensionTests(req, s, resp)
 	case toolplugin.Check:
 		return check(ctx, req, s)
 	case toolplugin.Watch:
-		return watch(req)
+		return watch(req, s)
 	case toolplugin.Built:
 		return built(ctx, req, s)
 	case toolplugin.Reload:
-		return reload(req), nil
+		return reload(req, s), nil
 	}
 	return nil, nil
 }

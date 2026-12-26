@@ -131,6 +131,7 @@ func (s Sandbox) startIsolated(cx *core.Scope, name, src string, view ViewOption
 		}
 	}
 	cx.ProvideHost(s.Host)
+	s.attachExtension(cx)
 	cx.Confine()
 	if s.Storage != "" {
 		cx.ProvideStorage(s.Storage, limits.Storage)

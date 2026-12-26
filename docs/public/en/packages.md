@@ -1,6 +1,6 @@
 ---
 title: Signed packages
-description: Build, sign, verify and run downloadable TSX packages, plugin views and function plugins.
+description: Build, sign, verify and run downloadable TSX packages, plugin views, function plugins and extensions.
 group: Packages and OTA
 order: 40
 ---
@@ -104,6 +104,97 @@ plugin.Call("transform", []any{input}, done)
 `tsx.Load` runs the entry module synchronously and returns its errors or `tsx.ErrNoTree` if `cx` has no view tree. `Call` delivers the result or error to `done` on the engine goroutine, waiting for any returned promise to settle.
 
 Disposing `cx` closes the plugin. Use `plugin.Close()` on the engine goroutine to stop it early. Closing fails pending calls, so keep the plugin alive until `done` runs. See [the search example](https://github.com/nsgo-dev/nsgo-tsx/blob/main/examples/plugins/main.go).
+
+## Extend an app with extension packages
+
+An extension is a signed package that adds to an app through an API object the app gives it. It runs in a sandbox of its own and updates and rolls back separately from the app. [`examples/plugins`](../../../examples/plugins) ships one.
+
+### Offer an extension API
+
+Declare the API version and the root keys you trust for extensions, which are separate from your app's own update roots:
+
+```yaml
+plugins:
+  github.com/nsgo-dev/nsgo-tsx/cmd/nsgo-tsx:
+    extensions:
+      api: "1.2" # quote it: YAML reads 1.10 as 1.1
+      roots: [<root public>]
+      capabilities: # the most an extension may declare
+        network: { hosts: ["*.example.com"] }
+      feed: https://example.com/extensions/{id}.json # optional
+      packages: ["extensions/*.nsgopkg"] # shipped with the app
+```
+
+Raise the minor version when you add to the API and the major when you break it. An extension loads when the major matches and the app's minor is at least the one it was built for.
+
+Open the installed extensions off the engine goroutine, then activate them under a view's scope:
+
+```go
+x, err := ota.OpenExtensions(ota.ExtensionsConfig{
+	Dir: filepath.Join(dataDir, "extensions"),
+	App: client, // the app's own ota.Client, if it has one
+})
+
+err = x.Activate(cx, ota.ActivateOptions{
+	Values: map[string]any{"app": map[string]any{"name": "Notes"}},
+	Methods: map[string]func(*tsx.ExtensionCall){
+		"commands.add": func(c *tsx.ExtensionCall) {
+			command, _ := c.Arg(0).(map[string]any)
+			run, _ := command["run"].(*tsx.ExtensionFunc) // call it with run.Call
+			remove := addCommand(command["title"], run)
+			c.OnUnload(remove)
+			c.Resolve(nil)
+		},
+	},
+	OnError: func(id string, err error) { log.Println(id, err) },
+})
+
+panel := x.View("com.example.clock", "Panel", nil)
+```
+
+- `Activate` runs extensions one after another, by ID or in the order of `IDs`. One that throws goes to `OnError` and the others still run.
+- A new build is on trial until its activation finishes. If it throws, takes longer than `Timeout` (10 seconds by default) or crashes the app, the extension returns to its last working build.
+- `x.List()` gives each extension's version, build and state: `installed`, `running`, `trial`, `incompatible` or `failed`.
+- `x.Check` and `x.Update` read the extension's signed manifest from your `feed`, or else from the feed its package names. An update runs the next time the extensions are activated.
+- `x.Install` installs a downloaded package and `x.Remove` uninstalls one. A shipped extension the user removed does not come back.
+- Call `Check`, `Update`, `Install` and `Remove` off the engine goroutine: they download, verify and write packages. `List` never waits for them.
+
+### Write an extension
+
+Name the host and the API version in the extension's own `nsgo.yaml`:
+
+```yaml
+name: Clock
+id: com.example.clock
+version: 1.0.0
+build_number: 1
+plugins:
+  github.com/nsgo-dev/nsgo-tsx/cmd/nsgo-tsx:
+    extension:
+      host: com.example.notes
+      api: "1.2"
+      entry: clock.tsx
+      feed: https://clock.example.com/ota-manifest.json # optional
+```
+
+The entry's default export receives the API object, and each component it exports is a view the app can show. Import the types the app publishes with `import type`:
+
+```tsx
+import { Text } from "nsgo";
+import type { Host } from "notes-extension-api";
+
+export default async function activate(host: Host) {
+  await host.commands.add({ title: "Time", run: () => new Date().toString() });
+}
+
+export function Panel({ host }: { host: Host }) {
+  return <Text>{host.app.name}</Text>;
+}
+```
+
+Every API method returns a promise, and arguments and results are JSON, except that functions may be passed as arguments. Sign the extension with `nsgo tsx publish` and its manifest with `nsgo tsx manifest`, as any package; `nsgo tsx verify` prints the host and API it was built for.
+
+To develop an extension beside the app, list its directory under the app's `dev_extensions`, or pass `-plugin 'tsx.dev_extensions=[extensions/clock]'` to `go tool nsgo dev`. It runs unsigned and in place of an installed build. It reloads on save when the app embeds its directory with `//go:embed`; otherwise it is compiled again with the app's next build.
 
 ## Sign application JSON documents
 

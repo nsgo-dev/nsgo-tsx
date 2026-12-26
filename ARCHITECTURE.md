@@ -23,14 +23,14 @@ func main() { nsgo.Run(compiler.App(src, "App.tsx")) }
 | `pkg/compiler` | | `compiler.App`: runs an app's bundle compiled ahead, loading a split one's chunks on the web, or compiles it as it starts |
 | `pkg/tsxtest` | `nsh-testing`'s `nsh/test` | Runs `*.test.tsx` files as Go tests on `nsgotest` |
 | `pkg/nsgopkg` | `nsh-package` | Signed packages and OTA manifests: keys, certificates, revocation lists and the `Trust` that verifies them for `tsx.View` and `ota` ([signed packages](docs/architecture/packages.md)) |
-| `pkg/ota` | `updater.md` | Cross-platform signed TSX OTA updates: manifest/package download and verification, atomic staging, next-start trial, health confirmation, crash/error rollback, and `ota.App` host integration ([signed packages](docs/architecture/packages.md#ota-updates)) |
+| `pkg/ota` | `updater.md` | Cross-platform signed TSX OTA updates: manifest/package download and verification, atomic staging, next-start trial, health confirmation, crash/error rollback, `ota.App` host integration, and `ota.Extensions`, which does the same for each extension of an app ([signed packages](docs/architecture/packages.md#ota-updates)) |
 | `pkg/types` | `declarations.rs` | The TypeScript declarations of NSGo's modules, which `.nsgo/types` holds for editors and the checker |
 | `cmd/nsgo-tsx` | `nsh-cli`'s TSX steps | The `nsgo` tool's TSX plugin and the extension `nsgo tsx`, which signs packages ([tool plugin](docs/architecture/compiling.md#the-tool-plugin)) |
 | `template/tsx`, `template/mixed`, `template/notes`, `template/server-todolist`, `template/plugin` | `ts`, `mixed`, —, —, — | The apps and dynamic plugin packages `nsgo init -template github.com/nsgo-dev/nsgo-tsx#<name>` writes ([templates](docs/architecture/compiling.md#templates)) |
 | `examples/tasks` | — | An app written in TSX and styled with Tailwind classes: modules, signals, lists, timers, a Go class and an async Go function, with Go and TSX tests |
 | `examples/gallery` | — | NSGo's gallery of components in TSX, its apps among them, on `nsgo/ui`, `nsgo/ui/chat` and `nsgo/base`, with tests in its wide and phone layouts |
-| `examples/plugins` | — | A Go app installing signed TSX packages once the user grants their capabilities, running one in `tsx.View` and calling another's functions |
-| `internal/woff`, `internal/prefixtest`, `internal/templatetest` | — | Web fonts for the page, a component package for type-prefix tests, and the templates' test |
+| `examples/plugins` | — | A Go app installing signed TSX packages once the user grants their capabilities, running one in `tsx.View`, calling another's functions and offering an extension its API |
+| `internal/woff`, `internal/devclient`, `internal/prefixtest`, `internal/templatetest` | — | Web fonts for the page, the running app's end of `nsgo dev`, a component package for type-prefix tests, and the templates' test |
 
 ## Boundaries
 

@@ -34,6 +34,9 @@ plugins:
 | `status_bar` | Default iOS and Android status bar (`foreground`: `auto`, `light` or `dark`; `hidden`; `immersive`) |
 | `limits` | Sandbox resource limits applied under `nsgo dev` (`default`, or `key=value` pairs such as `nodes=1000,call=500ms`) |
 | `capabilities` | Capabilities declared for signed packages and enforced in `nsgo dev` when `limits` is set ([Signed packages](packages.md#declare-capabilities)) |
+| `extensions` | The extension API the app offers, the roots it trusts, and the extensions it ships ([Extensions](packages.md#extend-an-app-with-extension-packages)) |
+| `dev_extensions` | Directories of extensions `nsgo dev` runs beside the app |
+| `extension` | Makes the package an extension of another app: its `host`, `api`, `entry` and `feed` |
 
 ## Preview under sandbox limits
 

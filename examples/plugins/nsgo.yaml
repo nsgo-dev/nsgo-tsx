@@ -4,3 +4,8 @@ version: 0.1.0
 
 plugins:
   github.com/nsgo-dev/nsgo-tsx/cmd/nsgo-tsx:
+    extensions:
+      api: "1.0"
+      roots: ["N48KZbIMlJY/PtZrEpMbYq4VOyXY1K1vEwc0nJDR8QA="]
+      packages: [clock.nsgopkg]
+    dev_extensions: [clock]

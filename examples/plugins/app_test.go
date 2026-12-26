@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"embed"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo-tsx/pkg/bundler"
 	"github.com/nsgo-dev/nsgo-tsx/pkg/nsgopkg"
+	"github.com/nsgo-dev/nsgo-tsx/pkg/ota"
 	"github.com/nsgo-dev/nsgo-tsx/pkg/tsx"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -47,6 +49,22 @@ func TestInstallsAndRunsThePackages(t *testing.T) {
 		t.Fatalf("the app's storage lists %v", keys)
 	}
 	app.WaitUntil(wait, func() bool { return app.Find("id:search").Text == "Found [signed sandboxed]" })
+}
+
+// The extension the app ships adds a command, whose function stays the extension's, and shows its panel among the app's views.
+func TestRunsItsExtensions(t *testing.T) {
+	if runtime.GOOS != "js" { // which has no temporary directory, and runs one package's tests alone
+		if _, err := ota.OpenExtensions(ota.ExtensionsConfig{Dir: t.TempDir()}); errors.Is(err, ota.ErrConfig) {
+			t.Skip("nsgo.yaml's extensions are the build's only when the nsgo tool runs in this directory")
+		}
+	}
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node { return Extensions(cx, cx.DataDir()) })
+	app.WaitUntil(wait, func() bool { return app.Exists("id:clock") && app.Exists("id:command") })
+	if got := app.Find("id:clock").Text; got != "A clock for Plugins, API 1.0" {
+		t.Errorf("the extension's panel shows %q", got)
+	}
+	app.Press("id:command")
+	app.WaitUntil(wait, func() bool { return strings.HasPrefix(app.Find("id:said").Text, "Plugins's clock says 20") })
 }
 
 func TestInstallsWhole(t *testing.T) {

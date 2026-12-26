@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/nsgo-dev/nsgo-tsx/pkg/nsgopkg"
@@ -99,6 +100,10 @@ type Config struct {
 	MaxManifestSize int64
 	// MaxPackageSize bounds .nsgopkg downloads (default 64 MiB).
 	MaxPackageSize int64
+
+	// host, set by Extensions, has the client keep an extension of that app rather than the app's own packages, and trust is then the store its extensions share.
+	host  *nsgopkg.ExtensionHost
+	trust *nsgopkg.Trust
 }
 
 // Launch is the package selected by Prepare for the current app start.
@@ -109,6 +114,8 @@ type Launch struct {
 	// RolledBack is the SHA-256 of a previous trial package that crashed or failed
 	// verification and was discarded during Prepare, or empty if none.
 	RolledBack string
+	// failure is why a newer build than the one it selects is not run.
+	failure error
 }
 
 // InstallResult reports the outcome of checking and staging an update.
@@ -121,6 +128,7 @@ type InstallResult struct {
 // SlotInfo describes one installed or staged OTA package slot.
 type SlotInfo struct {
 	AppID   string `json:"appId"`
+	Name    string `json:"name,omitempty"`
 	Version string `json:"version"`
 	Build   uint64 `json:"build"`
 	SHA256  string `json:"sha256"`
@@ -151,6 +159,13 @@ type Client struct {
 	state    persistedState
 	prepared bool
 	active   Launch
+	// removed is set once clear took what the client kept: another client may keep the same extension there by then, so this one writes nothing more.
+	removed bool
+	// status is state as of the last unlock, for Status, which waits for no package being verified or written.
+	status atomic.Pointer[persistedState]
+	// settled is closed once the launch is known not to be, or no longer to be, on trial.
+	settled     chan struct{}
+	settledOnce sync.Once
 }
 
 // Open opens (or initializes) an OTA Client backed by cfg.Dir.
@@ -173,21 +188,61 @@ func Open(cfg Config) (*Client, error) {
 	if cfg.MaxPackageSize <= 0 {
 		cfg.MaxPackageSize = defaultPackageSize
 	}
-	trust, err := nsgopkg.OpenTrust(filepath.Join(cfg.Dir, "trust"))
-	if err != nil {
-		return nil, err
+	trust := cfg.trust
+	if trust == nil {
+		var err error
+		if trust, err = openTrust(cfg.Dir, cfg.Roots, cfg.RequireFreshRevocations); err != nil {
+			return nil, err
+		}
 	}
-	for _, r := range cfg.Roots {
-		trust.AddRoot(r)
-	}
-	trust.RequireFreshRevocations(cfg.RequireFreshRevocations)
 
-	c := &Client{cfg: cfg, trust: trust}
+	c := &Client{cfg: cfg, trust: trust, settled: make(chan struct{})}
 	if err := c.loadStateLocked(); err != nil {
 		return nil, err
 	}
+	c.publishLocked()
 	return c, nil
 }
+
+// publishLocked has Status report the state.
+func (c *Client) publishLocked() {
+	s := c.state
+	s.BadHashes = slices.Clone(s.BadHashes)
+	c.status.Store(&s)
+}
+
+// unlock ends a change of the state.
+func (c *Client) unlock() {
+	c.publishLocked()
+	c.mu.Unlock()
+}
+
+// openTrust opens the trust store kept in dir, with roots.
+func openTrust(dir string, roots []ed25519.PublicKey, fresh bool) (*nsgopkg.Trust, error) {
+	trust, err := nsgopkg.OpenTrust(filepath.Join(dir, "trust"))
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range roots {
+		trust.AddRoot(r)
+	}
+	trust.RequireFreshRevocations(fresh)
+	return trust, nil
+}
+
+// fits refuses a package this client's app does not run: an extension, unless the client keeps an extension, which must fit its host.
+func (c *Client) fits(p *nsgopkg.Info) error {
+	if c.cfg.host != nil {
+		return c.cfg.host.Check(p)
+	}
+	if p.Extension != nil {
+		return fmt.Errorf("%w: %s is an extension of %s, not an app", nsgopkg.ErrIncompatible, p.App.ID, p.Extension.Host)
+	}
+	return nil
+}
+
+// settle says that the launch is not on trial.
+func (c *Client) settle() { c.settledOnce.Do(func() { close(c.settled) }) }
 
 // Trust returns the client's underlying nsgopkg.Trust store.
 func (c *Client) Trust() *nsgopkg.Trust { return c.trust }
@@ -204,24 +259,23 @@ func (c *Client) IsBad(sha256Hex string) bool {
 	return c.isBadLocked(strings.ToLower(strings.TrimSpace(sha256Hex)))
 }
 
-// Status returns a snapshot of the current, pending, trial, and bad package records.
+// Status returns a snapshot of the current, pending, trial, and bad package records, as the last call that finished left them. It never waits for one that is verifying or writing a package.
 func (c *Client) Status() Status {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	state := c.status.Load()
 	var s Status
-	if c.state.Current != nil {
-		cp := *c.state.Current
+	if state.Current != nil {
+		cp := *state.Current
 		s.Current = &cp
 	}
-	if c.state.Pending != nil {
-		cp := *c.state.Pending
+	if state.Pending != nil {
+		cp := *state.Pending
 		s.Pending = &cp
 	}
-	if c.state.Trial != nil {
-		cp := *c.state.Trial
+	if state.Trial != nil {
+		cp := *state.Trial
 		s.Trial = &cp
 	}
-	s.BadHashes = slices.Clone(c.state.BadHashes)
+	s.BadHashes = slices.Clone(state.BadHashes)
 	return s
 }
 
@@ -235,17 +289,27 @@ func (c *Client) Status() Status {
 // launch. Subsequent calls on the same Client return the same Launch.
 func (c *Client) Prepare() (Launch, error) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
+	defer c.unlock()
 	if c.prepared {
 		return c.active, nil
 	}
+	launch, err := c.prepareLocked()
+	if err != nil || launch.Mode != ModeTrial {
+		c.settle()
+	}
+	return launch, err
+}
 
-	var rolledBack string
+func (c *Client) prepareLocked() (Launch, error) {
+	var (
+		rolledBack string
+		failure    error
+	)
 
 	// 1. Crash detection: a leftover Trial means the previous launch never confirmed health.
 	if c.state.Trial != nil {
 		old := c.state.Trial
-		rolledBack = old.SHA256
+		rolledBack, failure = old.SHA256, ErrCrashed
 		c.markBadLocked(old.SHA256)
 		c.state.Trial = nil
 		if err := c.saveStateLocked(); err != nil {
@@ -254,8 +318,12 @@ func (c *Client) Prepare() (Launch, error) {
 		c.removeIfUnreferencedLocked(old.File)
 	}
 
-	// 2. Promote Pending -> Trial before running any code from it.
-	if c.state.Pending != nil {
+	// 2. Promote Pending -> Trial before running any code from it. An extension its host does not fit now stays staged for one that does.
+	unfit := c.unfitLocked(c.state.Pending)
+	if unfit != nil {
+		failure = unfit
+	}
+	if c.state.Pending != nil && unfit == nil {
 		pending := c.state.Pending
 		if c.isBadLocked(pending.SHA256) || pending.Build <= c.cfg.BuiltinBuild {
 			c.state.Pending = nil
@@ -279,12 +347,12 @@ func (c *Client) Prepare() (Launch, error) {
 		trial := c.state.Trial
 		p, err := c.loadAndVerifySlotLocked(trial)
 		if err == nil {
-			c.active = Launch{Mode: ModeTrial, Package: p, RolledBack: rolledBack}
+			c.active = Launch{Mode: ModeTrial, Package: p, RolledBack: rolledBack, failure: failure}
 			c.prepared = true
 			return c.active, nil
 		}
 		// Corrupted, revoked, or incompatible trial: mark bad and roll back.
-		rolledBack = trial.SHA256
+		rolledBack, failure = trial.SHA256, err
 		c.markBadLocked(trial.SHA256)
 		c.state.Trial = nil
 		_ = c.saveStateLocked()
@@ -299,11 +367,17 @@ func (c *Client) Prepare() (Launch, error) {
 			_ = c.saveStateLocked()
 			c.removeIfUnreferencedLocked(cur.File)
 		} else if p, err := c.loadAndVerifySlotLocked(cur); err == nil {
-			c.active = Launch{Mode: ModeCurrent, Package: p, RolledBack: rolledBack}
-			c.prepared = true
-			return c.active, nil
+			// An extension its host does not fit stays installed.
+			if err := c.fits(&p.Info); err != nil {
+				failure = err
+			} else {
+				c.active = Launch{Mode: ModeCurrent, Package: p, RolledBack: rolledBack, failure: failure}
+				c.prepared = true
+				return c.active, nil
+			}
 		} else {
 			// Current is missing, corrupted, or revoked: drop it and use built-in.
+			failure = err
 			c.state.Current = nil
 			_ = c.saveStateLocked()
 			c.removeIfUnreferencedLocked(cur.File)
@@ -311,9 +385,75 @@ func (c *Client) Prepare() (Launch, error) {
 	}
 
 	// 5. Built-in bundle fallback.
-	c.active = Launch{Mode: ModeBuiltin, RolledBack: rolledBack}
+	c.active = Launch{Mode: ModeBuiltin, RolledBack: rolledBack, failure: failure}
 	c.prepared = true
 	return c.active, nil
+}
+
+// unfitLocked is why the intact package in s does not fit, nil when it does or cannot be read.
+func (c *Client) unfitLocked(s *SlotInfo) error {
+	if c.cfg.host == nil {
+		return nil
+	}
+	p, err := c.loadAndVerifySlotLocked(s)
+	if err != nil {
+		return nil
+	}
+	return c.fits(&p.Info)
+}
+
+// restart has the next Prepare select a launch anew, as an extension's host closed: a trial that was not decided is put back to be tried again.
+func (c *Client) restart() {
+	c.mu.Lock()
+	defer c.unlock()
+	undecided := c.prepared && c.active.Mode == ModeTrial && c.state.Trial != nil
+	c.prepared, c.active = false, Launch{}
+	if !undecided {
+		return
+	}
+	trial, pending := c.state.Trial, c.state.Pending
+	if pending == nil {
+		c.state.Pending = trial
+	}
+	c.state.Trial = nil
+	if err := c.saveStateLocked(); err != nil {
+		c.state.Trial, c.state.Pending = trial, pending
+		return
+	}
+	c.removeIfUnreferencedLocked(trial.File)
+}
+
+// setManifestURL changes where updates come from, for an extension whose package names its feed.
+func (c *Client) setManifestURL(url string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.cfg.ManifestURL = url
+}
+
+func (c *Client) manifestURL() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.cfg.ManifestURL
+}
+
+// errRemoved is what a client whose extension was removed refuses packages with.
+var errRemoved = errors.New("ota: the extension was removed")
+
+// clear removes everything the client keeps but its trust, whose floor still refuses older builds. The client keeps nothing from then on.
+func (c *Client) clear() error {
+	c.mu.Lock()
+	defer c.unlock()
+	c.removed = true
+	old := c.state
+	c.state, c.prepared, c.active = persistedState{}, false, Launch{}
+	for _, s := range []*SlotInfo{old.Current, old.Pending, old.Trial} {
+		if s != nil {
+			if err := removeBlob(c.cfg.Dir, s.File); err != nil {
+				return err
+			}
+		}
+	}
+	return removeBlob(c.cfg.Dir, stateFile)
 }
 
 // ConfirmHealthy promotes the currently running trial package to current and
@@ -321,7 +461,7 @@ func (c *Client) Prepare() (Launch, error) {
 // when the launch is not in ModeTrial.
 func (c *Client) ConfirmHealthy() error {
 	c.mu.Lock()
-	defer c.mu.Unlock()
+	defer c.unlock()
 	if !c.prepared || c.active.Mode != ModeTrial || c.active.Package == nil || c.state.Trial == nil {
 		return nil
 	}
@@ -338,6 +478,7 @@ func (c *Client) ConfirmHealthy() error {
 		return err
 	}
 	c.active.Mode = ModeCurrent
+	c.settle()
 	if oldCurrent != nil {
 		c.removeIfUnreferencedLocked(oldCurrent.File)
 	}
@@ -350,7 +491,7 @@ func (c *Client) ConfirmHealthy() error {
 // (or nil to fall back to the built-in bundle).
 func (c *Client) RejectTrial() (*nsgopkg.Package, error) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
+	defer c.unlock()
 	if !c.prepared || c.active.Mode != ModeTrial || c.state.Trial == nil {
 		return nil, nil
 	}
@@ -361,9 +502,14 @@ func (c *Client) RejectTrial() (*nsgopkg.Package, error) {
 		return nil, err
 	}
 	c.removeIfUnreferencedLocked(bad.File)
+	c.settle()
 
 	if c.state.Current != nil && c.state.Current.Build > c.cfg.BuiltinBuild {
 		if p, err := c.loadAndVerifySlotLocked(c.state.Current); err == nil {
+			if err := c.fits(&p.Info); err != nil {
+				c.active = Launch{Mode: ModeBuiltin, RolledBack: bad.SHA256, failure: err}
+				return nil, nil
+			}
 			c.active = Launch{Mode: ModeCurrent, Package: p, RolledBack: bad.SHA256}
 			return p, nil
 		}
@@ -378,7 +524,8 @@ func (c *Client) RejectTrial() (*nsgopkg.Package, error) {
 
 // Check fetches and verifies the signed OTA manifest from Config.ManifestURL.
 func (c *Client) Check(ctx context.Context) (*nsgopkg.Manifest, error) {
-	if c.cfg.ManifestURL == "" {
+	manifest := c.manifestURL()
+	if manifest == "" {
 		return nil, fmt.Errorf("%w: ManifestURL is required", ErrConfig)
 	}
 	if c.cfg.RevocationsURL != "" {
@@ -386,7 +533,7 @@ func (c *Client) Check(ctx context.Context) (*nsgopkg.Manifest, error) {
 			return nil, err
 		}
 	}
-	data, err := c.fetchBytes(ctx, c.cfg.ManifestURL, c.cfg.MaxManifestSize)
+	data, err := c.fetchBytes(ctx, manifest, c.cfg.MaxManifestSize)
 	if err != nil {
 		return nil, err
 	}
@@ -396,6 +543,11 @@ func (c *Client) Check(ctx context.Context) (*nsgopkg.Manifest, error) {
 	}
 	if err := c.checkManifestMetadata(m); err != nil {
 		return nil, err
+	}
+	if c.cfg.host != nil && m.Extension != nil {
+		if err := c.fits(&nsgopkg.Info{App: nsgopkg.App{ID: m.AppID}, Extension: m.Extension}); err != nil {
+			return nil, err
+		}
 	}
 	return m, nil
 }
@@ -446,6 +598,10 @@ func (c *Client) Install(ctx context.Context, m *nsgopkg.Manifest) (*InstallResu
 		return nil, fmt.Errorf("%w: package metadata does not match signed manifest", nsgopkg.ErrIntegrity)
 	}
 
+	if err := c.fits(&p.Info); err != nil {
+		return nil, err
+	}
+
 	res, err := c.stageVerified(p, data)
 	if err != nil {
 		return nil, err
@@ -474,12 +630,18 @@ func (c *Client) InstallPackage(data []byte) (*InstallResult, error) {
 	if p.App.ID != c.cfg.AppID {
 		return nil, fmt.Errorf("%w: got %q, want %q", ErrAppMismatch, p.App.ID, c.cfg.AppID)
 	}
+	if err := c.fits(&p.Info); err != nil {
+		return nil, err
+	}
 	return c.stageVerified(p, data)
 }
 
 func (c *Client) stageVerified(p *nsgopkg.Package, data []byte) (*InstallResult, error) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
+	defer c.unlock()
+	if c.removed {
+		return nil, errRemoved
+	}
 	if status, err := c.checkCandidateLocked(p.App.Build, p.SHA256); err != nil || status != StatusInstalled {
 		if err != nil {
 			return nil, err
@@ -493,6 +655,7 @@ func (c *Client) stageVerified(p *nsgopkg.Package, data []byte) (*InstallResult,
 	oldPending := c.state.Pending
 	c.state.Pending = &SlotInfo{
 		AppID:   p.App.ID,
+		Name:    p.App.Name,
 		Version: p.App.Version,
 		Build:   p.App.Build,
 		SHA256:  p.SHA256,
@@ -538,7 +701,9 @@ func (c *Client) checkCandidateLocked(build uint64, hash string) (InstallStatus,
 	if build < floor {
 		return StatusUpToDate, fmt.Errorf("%w: build %d is older than %d", ErrDowngrade, build, floor)
 	}
-	if build == floor {
+	// An extension removed and installed again may come back at the build it had.
+	removed := c.cfg.host != nil && c.state.Current == nil && c.state.Trial == nil && build > c.cfg.BuiltinBuild
+	if build == floor && !removed {
 		return StatusUpToDate, nil
 	}
 	if c.state.Pending != nil {

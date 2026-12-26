@@ -34,6 +34,9 @@ plugins:
 | `status_bar` | iOS 与 Android 默认状态栏（`foreground`：`auto`、`light` 或 `dark`；`hidden`；`immersive`） |
 | `limits` | `nsgo dev` 下的沙盒资源限额（`default`，或逗号分隔的 `key=value`，如 `nodes=1000,call=500ms`） |
 | `capabilities` | 签名包声明的权限；配置 `limits` 后也会在 `nsgo dev` 中生效（见[签名包](packages.md#声明权限)） |
+| `extensions` | 应用提供的扩展 API、信任的根密钥以及随应用发布的扩展（见[扩展](packages.md#用扩展包扩展应用)） |
+| `dev_extensions` | `nsgo dev` 随应用一起运行的扩展目录 |
+| `extension` | 声明该包是另一个应用的扩展：`host`、`api`、`entry` 与 `feed` |
 
 ## 在沙盒限额下预览
 

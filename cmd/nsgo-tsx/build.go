@@ -29,9 +29,10 @@ const (
 	tsxPkgPrefix = "github.com/nsgo-dev/nsgo-tsx/pkg"
 	tsxPath      = tsxPkgPrefix + "/tsx"
 	compilerPath = tsxPkgPrefix + "/compiler"
+	devPath      = "github.com/nsgo-dev/nsgo-tsx/internal/devclient"
 )
 
-// build answers the Build hook: the app's bundles, compiled ahead, as a file of the main package; a web release's split, as its site's files; and nsgo dev's server and sandbox for the compiler.
+// build answers the Build hook: the app's bundles, compiled ahead, as a file of the main package; a web release's split, as its site's files; what the app offers extensions; and nsgo dev's server and sandbox for the compiler.
 func build(ctx context.Context, req *toolplugin.Request, s settings) (*toolplugin.Response, error) {
 	if slices.Contains(req.Tags, "nsgominiprogram") {
 		// A mini program runs no code it did not ship, which the page's engine would, and moejs does not fit in its package.
@@ -48,7 +49,7 @@ func build(ctx context.Context, req *toolplugin.Request, s settings) (*toolplugi
 	}
 	resp := &toolplugin.Response{}
 	if req.DevServer != "" {
-		resp.LDFlags = append(resp.LDFlags, fmt.Sprintf("-X '%s.devServer=%s'", compilerPath, req.DevServer))
+		resp.LDFlags = append(resp.LDFlags, fmt.Sprintf("-X '%s.Server=%s'", devPath, req.DevServer))
 	}
 	if req.Dev && s.Limits != "" {
 		resp.LDFlags = append(resp.LDFlags, fmt.Sprintf("-X '%s.devLimits=%s'", compilerPath, s.Limits))
@@ -60,6 +61,11 @@ func build(ctx context.Context, req *toolplugin.Request, s settings) (*toolplugi
 			resp.LDFlags = append(resp.LDFlags, fmt.Sprintf("-X %s.devCapabilities=%s", compilerPath, base64.RawURLEncoding.EncodeToString(data)))
 		}
 	}
+	extensions, err := extensionFiles(req, s)
+	if err != nil {
+		return nil, err
+	}
+	resp.Files = extensions
 	entries, err := buildEntries(ctx, req)
 	if err != nil || len(entries) == 0 {
 		return resp, err

@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -15,6 +17,7 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo-tsx/pkg/nsgopkg"
+	"github.com/nsgo-dev/nsgo/project"
 	"github.com/nsgo-dev/nsgo/toolplugin"
 )
 
@@ -374,5 +377,209 @@ mount(() => <Text>hello ota</Text>);
 	}
 	if code, _, errOut := run(t, "verify-manifest", rootManifest); code != 1 || !strings.Contains(errOut, "-root is required") {
 		t.Fatalf("verify-manifest missing -root: %d, %s", code, errOut)
+	}
+}
+
+// extensionApps writes a host app offering extension API 1.2, trusting root, and an extension of it in clock/, with host's settings after its own.
+func extensionApps(t *testing.T, root, settings string) (host, clock string) {
+	t.Helper()
+	host = t.TempDir()
+	clock = filepath.Join(host, "clock")
+	writeFiles(t, host, map[string]string{
+		"main.go": "package main\n\nfunc main() {}\n",
+		"nsgo.yaml": `name: Notes
+id: com.example.notes
+version: 1.0.0
+plugins:
+  github.com/nsgo-dev/nsgo-tsx/cmd/nsgo-tsx:
+    extensions:
+      api: "1.2"
+      roots: ["` + root + `"]
+      capabilities:
+        clipboard: true
+` + settings,
+		"clock/nsgo.yaml": `name: Clock
+id: com.example.clock
+version: 1.1.0
+build_number: 3
+plugins:
+  github.com/nsgo-dev/nsgo-tsx/cmd/nsgo-tsx:
+    capabilities:
+      clipboard: true
+    extension:
+      host: com.example.notes
+      api: "1.0"
+      entry: clock.ts
+`,
+		"clock/clock.ts": "export default (host) => { host.log(\"tick\"); };\n",
+	})
+	return host, clock
+}
+
+// settingsOf reads the plugin's settings of the app in dir, as nsgo gives them its hooks.
+func settingsOf(t *testing.T, dir string) settings {
+	t.Helper()
+	cfg, err := project.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := appSettings(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestPublishExtensions(t *testing.T) {
+	secret, public := keys(t, "root", "release", "other")
+	host, clock := extensionApps(t, public["root"], "      feed: https://example.com/{id}.json\n      packages: [\"*.nsgopkg\"]\n    dev_extensions: [clock]\n")
+	at := func(name string) string { return filepath.Join(host, name) }
+	t.Setenv("NSGO_ROOT_KEY", secret["root"])
+	t.Setenv("NSGO_RELEASE_KEY", secret["release"])
+	if code, _, errOut := run(t, "certify", "-key", public["release"], "-apps", "com.example.*", "-out", at("release.cert")); code != 0 {
+		t.Fatal(errOut)
+	}
+	s := settingsOf(t, host)
+	if _, err := build(t.Context(), &toolplugin.Request{Hook: toolplugin.Build, Dir: host, Dev: true}, s); err == nil || !strings.Contains(err.Error(), "no file matches") {
+		t.Errorf("a pattern without packages: %v", err)
+	}
+	if code, _, errOut := run(t, "publish", "-cert", at("release.cert"), "-out", at("clock.nsgopkg"), clock); code != 0 {
+		t.Fatal(errOut)
+	}
+	if code, _, out := run(t, "verify", "-root", public["root"], at("clock.nsgopkg")); code != 0 || !strings.Contains(out, "com.example.clock (an extension of com.example.notes, API 1.0)") ||
+		!strings.Contains(out, "version 1.1.0 build 3 (Clock)") {
+		t.Errorf("verify: %d, %s", code, out)
+	}
+	if code, _, errOut := run(t, "manifest", "-url", "https://example.com/clock.nsgopkg", "-cert", at("release.cert"), "-out", at("clock.json"), at("clock.nsgopkg")); code != 0 {
+		t.Fatal(errOut)
+	}
+	if code, _, out := run(t, "verify-manifest", "-root", public["root"], at("clock.json")); code != 0 || !strings.Contains(out, "an extension of com.example.notes, API 1.0") {
+		t.Errorf("verify-manifest: %d, %s", code, out)
+	}
+
+	// The build carries the setting and the package, with or without TSX of the app's own.
+	resp, err := build(t.Context(), &toolplugin.Request{Hook: toolplugin.Build, Dir: host, Dev: true}, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Files) != 2 || resp.Files[0].Name != "extensions.go" || resp.Files[1].Name != "extensions_dev.go" {
+		t.Fatalf("the build's files %+v", resp.Files)
+	}
+	for i, wants := range [][]string{
+		{"ota.DeclareExtensions(", `\"app\":\"com.example.notes\"`, `\"api\":\"1.2\"`, public["root"], `https://example.com/{id}.json`, `\"clipboard\":true`, "com.example.clock"},
+		{"//go:build nsgodev", "ota.DeclareDevExtension(", "tick"},
+	} {
+		if _, err := parser.ParseFile(token.NewFileSet(), "f.go", resp.Files[i].Content, 0); err != nil {
+			t.Errorf("%s: %v", resp.Files[i].Name, err)
+		}
+		for _, want := range wants {
+			if !strings.Contains(resp.Files[i].Content, want) {
+				t.Errorf("%s does not hold %s", resp.Files[i].Name, want)
+			}
+		}
+	}
+	if resp, err := build(t.Context(), &toolplugin.Request{Hook: toolplugin.Build, Dir: host, TestBinary: true}, s); err != nil || len(resp.Files) != 1 {
+		t.Errorf("a build that is not nsgo dev's has the packages alone: %+v, %v", resp, err)
+	}
+	// Headless tests, which no build precedes, have it too.
+	settingsJSON := func(dir string) json.RawMessage {
+		cfg, err := project.Load(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plugins, err := cfg.ParsePlugins()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := json.Marshal(plugins[0].Settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	if resp, err := handle(&toolplugin.Request{Hook: toolplugin.Test, Name: "tsx", Dir: host, Settings: settingsJSON(host)}); err != nil || len(resp.Files) != 1 || resp.Files[0].Name != "extensions_test.go" {
+		t.Errorf("the tests' files: %+v, %v", resp, err)
+	}
+
+	// The build refuses what the app would.
+	foreign := s
+	setting := *s.Extensions
+	setting.Roots = []string{public["other"]}
+	foreign.Extensions = &setting
+	if _, err := build(t.Context(), &toolplugin.Request{Hook: toolplugin.Build, Dir: host, Dev: true}, foreign); !errors.Is(err, nsgopkg.ErrUntrusted) {
+		t.Errorf("shipping a package of another root: %v", err)
+	}
+	setting.Roots, setting.API = s.Extensions.Roots, "2.0"
+	if _, err := build(t.Context(), &toolplugin.Request{Hook: toolplugin.Build, Dir: host, Dev: true}, foreign); !errors.Is(err, nsgopkg.ErrIncompatible) {
+		t.Errorf("shipping a package of another API: %v", err)
+	}
+	data, err := os.ReadFile(at("clock.nsgopkg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, err = nsgopkg.Resign(data, mustSecret(t, secret["release"]), mustCertificate(t, at("release.cert"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(at("again.nsgopkg"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := build(t.Context(), &toolplugin.Request{Hook: toolplugin.Build, Dir: host, Dev: true}, s); err == nil || !strings.Contains(err.Error(), "are both com.example.clock") {
+		t.Errorf("shipping an extension twice: %v", err)
+	}
+}
+
+func mustSecret(t *testing.T, text string) ed25519.PrivateKey {
+	t.Helper()
+	key, err := nsgopkg.DecodeSecretKey(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
+
+func mustCertificate(t *testing.T, path string) *nsgopkg.Certificate {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := nsgopkg.ParseCertificate(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cert
+}
+
+func TestDevReloadsExtensions(t *testing.T) {
+	_, public := keys(t, "root")
+	host, clock := extensionApps(t, public["root"], "    dev_extensions: [clock]\n")
+	s := settingsOf(t, host)
+	resp, err := watch(&toolplugin.Request{Dir: host}, s)
+	if err != nil || !slices.Equal(resp.Watch, []string{".tsx", ".ts", ".jsx"}) {
+		t.Errorf("a Go app with a development extension watches %+v, %v", resp, err)
+	}
+	resp = reload(&toolplugin.Request{Dir: host}, s)
+	if resp.Error != "" || !slices.Equal(resp.Events, []string{"extension:com.example.clock"}) || len(resp.Serve) != 1 || !strings.Contains(resp.Serve[0].Content, "tick") {
+		t.Fatalf("reload = %+v", resp)
+	}
+	writeFiles(t, clock, map[string]string{"clock.ts": "export default ("})
+	if resp := reload(&toolplugin.Request{Dir: host}, s); resp.Error == "" || len(resp.Events) != 0 {
+		t.Errorf("a broken reload = %+v", resp)
+	}
+}
+
+func TestExtensionSettings(t *testing.T) {
+	for _, c := range []struct{ settings, want string }{
+		{`{"extensions": {"api": 1.1}}`, "quote the version"},
+		{`{"extensions": {"api": "1"}}`, "MAJOR.MINOR"},
+		{`{"extension": {"host": "com.example.notes", "api": "1.0", "apis": 1}}`, "unknown field"},
+	} {
+		var s settings
+		if err := (&toolplugin.Request{Name: "tsx", Settings: json.RawMessage(c.settings)}).Decode(&s); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", c.settings, err, c.want)
+		}
+	}
+	if _, err := hostFile(t.TempDir(), "main", settings{DevExtensions: []string{"clock"}}); err == nil {
+		t.Error("development extensions without a host's setting")
 	}
 }

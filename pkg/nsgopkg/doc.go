@@ -46,6 +46,10 @@
 //
 // A package may also hold metadata of the app's own (Contents.Extra), a file of kind "extra" after the source, at most one: signed and hashed as the source is, returned as Info.Extra and never parsed by the runtime, so an app reads what a plugin declares without running its code. A runtime that does not know the kind leaves it unused and lists it in Info.Ignored.
 //
+// # Extensions
+//
+// A package with Contents.Extension extends the app it names instead of being one. ExtensionHost.Check says whether an app may load it: its host is that app, the app offers the API it was built for (the same major, no older minor) and grants all its capabilities. The header names the extension in its critical list, so a runtime older than extensions refuses the package.
+//
 // # Format evolution
 //
 // Packages outlive the runtime that reads them, so what a runtime does not
