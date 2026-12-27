@@ -69,6 +69,19 @@ function Screen() {
 - 使用 `token("accent")` 读取当前应用主题中的令牌值。
 - 在 `App.tsx` 顶部调用 `nsgo/ui` 的 `Scrollbar.setDefaultTheme()`，即可用 NSGo 的悬浮滚动条替换平台自带的滚动条，它只在视图滚动时显示。
 
+### 渐变文字
+
+`backgroundClip: "text"` 只在设置它的 `Text` 的字形内绘制背景色和渐变。文字颜色设为透明时，渐变就成为文字的颜色：
+
+```tsx
+<Text style={{ color: "transparent", backgroundImage: "linear-gradient(90deg, #54aeff, #8250df)", backgroundClip: "text" }}>
+  Gradient
+</Text>
+<Text class="bg-clip-text text-transparent bg-linear-to-r from-sky-500 to-purple-600">Gradient</Text>
+```
+
+请设置在 `Text` 本身：设置在外层 `View` 上时，背景和渐变都不会绘制。HarmonyOS 不绘制渐变，保留整个背景框。
+
 ## 条件渲染与列表循环
 
 使用内置全局元素 `<If>` 和 `<Each>` 做响应式分支与列表渲染，无需手动导入：

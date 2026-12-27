@@ -237,6 +237,9 @@ func (r *runtime) styleKey(s *core.Style, key string, v js.Value) {
 		g, ok := cssGradients(v.String())
 		r.check(key, v, ok)
 		s.Gradients = g
+	case "backgroundClip":
+		s.BackgroundClip = pick(r, key, v, map[string]core.BackgroundClip{"border-box": core.BackgroundClipBorderBox,
+			"text": core.BackgroundClipText})
 	case "borderRadius":
 		s.CornerRadius = points(v)
 		s.CornerRadii = core.AllCorners(points(v))
@@ -283,20 +286,20 @@ func (r *runtime) styleKey(s *core.Style, key string, v js.Value) {
 		s.Borders.Left = points(v)
 		s.PhysicalBorders.Widths |= core.SideLeft
 	case "borderColor":
-		setBorderColors(s, r.borderColor(key, v))
+		setBorderColors(s, r.setColor(key, v))
 	case "borderTopColor":
-		s.BorderColors.Top = r.borderColor(key, v)
+		s.BorderColors.Top = r.setColor(key, v)
 	case "borderEndColor":
-		s.BorderColors.Right = r.borderColor(key, v)
+		s.BorderColors.Right = r.setColor(key, v)
 	case "borderRightColor":
-		s.BorderColors.Right = r.borderColor(key, v)
+		s.BorderColors.Right = r.setColor(key, v)
 		s.PhysicalBorders.Colors |= core.SideRight
 	case "borderBottomColor":
-		s.BorderColors.Bottom = r.borderColor(key, v)
+		s.BorderColors.Bottom = r.setColor(key, v)
 	case "borderStartColor":
-		s.BorderColors.Left = r.borderColor(key, v)
+		s.BorderColors.Left = r.setColor(key, v)
 	case "borderLeftColor":
-		s.BorderColors.Left = r.borderColor(key, v)
+		s.BorderColors.Left = r.setColor(key, v)
 		s.PhysicalBorders.Colors |= core.SideLeft
 	case "borderStyle":
 		s.BorderStyle = pick(r, key, v, borderStyles)
@@ -463,7 +466,7 @@ func (r *runtime) styleKey(s *core.Style, key string, v js.Value) {
 
 	case "color":
 		// currentColor is the text color the view inherits.
-		s.Color = r.color(key, v)
+		s.Color = r.setColor(key, v)
 	case "fontSize":
 		s.FontSize = points(v)
 	case "fontWeight":

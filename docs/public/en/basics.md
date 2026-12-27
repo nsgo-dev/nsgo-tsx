@@ -69,6 +69,19 @@ function Screen() {
 - Use `token("accent")` to read values from your app theme.
 - Call `Scrollbar.setDefaultTheme()` from `nsgo/ui` at the top of `App.tsx` to draw NSGo's overlay scroll bars, which show while a view scrolls, in place of the platform's.
 
+### Gradient text
+
+`backgroundClip: "text"` draws the background color and gradients only inside the glyphs of the `Text` it is set on. With a transparent text color, the gradient becomes the text's color:
+
+```tsx
+<Text style={{ color: "transparent", backgroundImage: "linear-gradient(90deg, #54aeff, #8250df)", backgroundClip: "text" }}>
+  Gradient
+</Text>
+<Text class="bg-clip-text text-transparent bg-linear-to-r from-sky-500 to-purple-600">Gradient</Text>
+```
+
+Set it on the `Text` itself: on a `View` around it, neither the background nor the gradient draws. HarmonyOS draws no gradients and keeps the box.
+
 ## Render conditionally and loop over arrays
 
 Use the built-in `<If>` and `<Each>` elements for reactive branching and lists. They do not need an import:

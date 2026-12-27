@@ -500,6 +500,30 @@ mount(() => <View>
 	}
 }
 
+func TestBackgroundClipAndTransparentColor(t *testing.T) {
+	app := run(t, `import { mount, View, Text } from "nsgo";
+mount(() => <View style={{ color: "#ff0000" }}>
+	<Text testID="grad" style={{ color: "transparent", backgroundImage: "linear-gradient(90deg, #54aeff, #8250df)", backgroundClip: "text" }}>Gradient</Text>
+	<Text testID="reset" class="bg-clip-text" style={{ backgroundClip: "border-box" }}>Plain</Text>
+	<Text testID="bad" style={{ color: "not-a-color" }}>Inherited</Text>
+</View>);`)
+	grad := app.Find("id:grad")
+	if grad.TextStyle.Color != core.Transparent {
+		t.Errorf("transparent text color = %#x, want %#x", grad.TextStyle.Color, core.Transparent)
+	}
+	if fx := grad.Style.Effects; fx == nil || !fx.BackgroundClipText || len(fx.Gradients) != 1 {
+		t.Errorf("gradient text effects = %+v", fx)
+	}
+	reset := app.Find("id:reset")
+	if fx := reset.Style.Effects; fx != nil && fx.BackgroundClipText {
+		t.Errorf("border-box style did not clear bg-clip-text: %+v", fx)
+	}
+	bad := app.Find("id:bad")
+	if bad.TextStyle.Color != core.RGB(0xff0000) {
+		t.Errorf("invalid color = %#x, want inherited %#x", bad.TextStyle.Color, core.RGB(0xff0000))
+	}
+}
+
 func TestAnimatedValuesBindAndAnimate(t *testing.T) {
 	app := run(t, `import { mount, signal, createAnimatedValue, Animated, Easing, Text, View } from "nsgo";
 function App() {

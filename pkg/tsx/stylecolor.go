@@ -17,10 +17,17 @@ func (r *runtime) color(key string, v js.Value) core.Color {
 	return c
 }
 
-// borderColor reads a color a border sets, where transparent is set apart
-// from an unset color, which draws in the text color.
-func (r *runtime) borderColor(key string, v js.Value) core.Color {
-	return core.SetColor(r.color(key, v))
+// setColor reads a color where transparent is set apart from an unset
+// color (0), such as text color (inherited when unset) and border color
+// (draws in the text color when unset); a value that does not read stays
+// unset.
+func (r *runtime) setColor(key string, v js.Value) core.Color {
+	c, err := core.ParseColor(v.String())
+	if err != nil {
+		r.warn("style key %q: %v", key, err)
+		return 0
+	}
+	return core.SetColor(c)
 }
 
 // setBorderColors sets borderColor: every side and BorderColor itself.

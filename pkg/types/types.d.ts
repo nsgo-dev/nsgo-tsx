@@ -105,6 +105,8 @@ export interface ShadowLayer { x?: number; y?: number; blur?: number; spread?: n
 export interface ViewStyle extends LayoutStyle {
   backgroundColor?: Animatable<ColorValue>;
   backgroundImage?: string;
+  /** Where `backgroundColor` and `backgroundImage` draw: `"text"` fills only the glyphs of a `Text`'s own text, so with `color: "transparent"` a gradient colors the text. */
+  backgroundClip?: "border-box" | "text";
   borderWidth?: number;
   borderTopWidth?: number;
   borderRightWidth?: number;

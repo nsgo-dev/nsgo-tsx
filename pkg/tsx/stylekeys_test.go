@@ -156,6 +156,10 @@ func TestStyleKeysSetTheirFields(t *testing.T) {
 			return len(s.Filters) == 1 && len(s.BackdropFilters) == 2
 		},
 		`{maskImage: "linear-gradient(red, transparent)"}`: func(s core.Style) bool { return s.Mask != nil },
+		`{color: "transparent"}`:                           func(s core.Style) bool { return s.Color == core.Transparent },
+		`{color: "rgba(0, 0, 0, 0)"}`:                      func(s core.Style) bool { return s.Color == core.Transparent },
+		`{backgroundClip: "text"}`:                         func(s core.Style) bool { return s.BackgroundClip == core.BackgroundClipText },
+		`{backgroundClip: "border-box"}`:                   func(s core.Style) bool { return s.BackgroundClip == core.BackgroundClipBorderBox },
 		`{glassEffect: "clear"}`:                           func(s core.Style) bool { return s.GlassEffect == core.GlassClear },
 		`{glassEffect: "regular", glassInteractive: true}`: func(s core.Style) bool { return s.GlassEffect == core.GlassRegular && s.GlassInteractive },
 		`{glassInteractive: false}`:                        func(s core.Style) bool { return !s.GlassInteractive },
@@ -281,5 +285,29 @@ func TestGlassInteractiveNonBoolWarns(t *testing.T) {
 	}
 	if !strings.Contains(logged.String(), `style key "glassInteractive"`) {
 		t.Errorf("expected warning for non-boolean glassInteractive, got %q", logged.String())
+	}
+}
+
+func TestInvalidColorAndBackgroundClipStayUnset(t *testing.T) {
+	var logged strings.Builder
+	prev := log.Writer()
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(prev) })
+
+	r := decoding()
+	s := r.style(jsValue(t, r, `{color: "not-a-color", borderColor: "not-a-color", backgroundClip: "padding-box"}`))
+	if s.Color != 0 {
+		t.Errorf("invalid color = %#x, want 0 (unset)", s.Color)
+	}
+	if s.BorderColor != 0 || s.BorderColors != core.AllColors(0) {
+		t.Errorf("invalid borderColor = (%#x, %+v), want 0 (unset)", s.BorderColor, s.BorderColors)
+	}
+	if s.BackgroundClip != 0 {
+		t.Errorf("invalid backgroundClip = %v, want 0 (unset)", s.BackgroundClip)
+	}
+	for _, key := range []string{`style key "color"`, `style key "borderColor"`, `style key "backgroundClip"`} {
+		if !strings.Contains(logged.String(), key) {
+			t.Errorf("missing warning for %s in %q", key, logged.String())
+		}
 	}
 }
