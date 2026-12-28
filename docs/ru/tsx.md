@@ -90,7 +90,7 @@ plugins:
         hosts: [api.example.com, "*.cdn.example.com"]
       open_url: true # or { schemes: [https] }
       host: [search, "player.*"] # the app's handlers it may call
-      # webview: { hosts: [...], input: true, media: [microphone, camera] }, clipboard, picker, speech, text_to_speech, status_bar, notifications, biometrics, sign_in_with_apple, purchases, secrets, audio, gamepad, auth_session
+      # webview: { hosts: [...], input: true, media: [microphone, camera] }, clipboard, picker, speech, text_to_speech, status_bar, notifications, biometrics, sign_in_with_apple, purchases, secrets, audio, media_session, gamepad, auth_session
 ```
 
 Храните корневой ключ офлайн и заверяйте им ключи выпуска, затем подпишите приложение в этом каталоге. `go tool nsgo tsx keygen` выводит пару ключей и не записывает файлов; запустите его один раз для корневого ключа и по разу для каждого ключа выпуска. Открытые ключи указываются во флагах и в коде приложения; секретные ключи хранятся вне репозитория и передаются инструменту только через `NSGO_ROOT_KEY` и `NSGO_RELEASE_KEY`:

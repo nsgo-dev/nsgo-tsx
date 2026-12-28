@@ -107,7 +107,7 @@ function Mail() {
 
 | Module | What it provides | Go side-effect import |
 | --- | --- | --- |
-| `nsgo` | Signals (`signal`, `computed`, `effect`, `batch`, `untracked`, `cleanup`, `resource`, `context`, `ErrorBoundary`, `mount`), primitives (`View`, `Text`, `Image`, `Scroll`, `List`, `Canvas`, `WebView`, `Video`, `Overlay`, `Shader`), animations, gestures, `Storage`, `Secrets`, `Permissions`, `Keyboard`, `Clipboard`, `Picker`, `UrlScheme`, `shadersAvailable`, `host` | Built in |
+| `nsgo` | Signals (`signal`, `computed`, `effect`, `batch`, `untracked`, `cleanup`, `resource`, `context`, `ErrorBoundary`, `mount`), primitives (`View`, `Text`, `Image`, `Scroll`, `List`, `Canvas`, `WebView`, `Video`, `Overlay`, `Shader`), animations, gestures, `Storage`, `Secrets`, `Permissions`, `Keyboard`, `Clipboard`, `Picker`, `UrlScheme`, `MediaSession`, `shadersAvailable`, `host` | Built in |
 | `nsgo/base` | Unstyled controls (`Input`, `Dialog`, `List`), `TitleBar`, `createNavStack`, `NavStack`, `NavPage`, `AlertDialog`, `ToastManager`, `ToastStack` | Built in (session components below are opt-in) |
 | `nsgo/base/plot` | Declarative charts and marks | Built in |
 | `nsgo/ui` | Styled UI controls (`Button`, `Input`, `Field`, `Tree`, `Toasts`, `NavHeader`, …) | `_ "github.com/nsgo-dev/nsgo-tsx/pkg/ui"` |
@@ -195,6 +195,32 @@ async function save() {
 - They are macOS's, Windows' and Linux's: elsewhere they reject with `ERR_FEATURE_UNAVAILABLE_ON_PLATFORM`.
 - A sandbox needs `nsgo/desktop` in `Sandbox.Modules`. `openPath` and `revealPath` can run programs, so naming another export does not give them: name the module, `"*"` or each of them. Under capabilities the dialogs need `picker`, and `openPath` and `revealPath` reject with `ERR_ACCESS_DENIED`.
 
+## Control playback from the system
+
+`MediaSession` from `nsgo` shows what the app plays in the system's media controls (Lock Screen and Control Center, Android's media controls, Windows and Linux media widgets, the browser's) and takes their play, pause and stop, with `navigator.mediaSession`'s shape:
+
+```tsx
+import { MediaSession } from "nsgo";
+
+MediaSession.metadata = { title: "Episode 12", artist: "Ada", album: "Field Notes" };
+MediaSession.playbackState = "playing";
+MediaSession.setActionHandler("play", () => {
+  player.play(); // the app's own player
+  MediaSession.playbackState = "playing";
+});
+MediaSession.setActionHandler("pause", () => {
+  player.pause();
+  MediaSession.playbackState = "paused";
+});
+```
+
+- `metadata` is `{ title, artist?, album? }` or `null`; `playbackState` is `"playing"`, `"paused"` or `"none"`. Assign them again when the track or state changes.
+- `setActionHandler("play" | "pause" | "stop", handler)` replaces that action's handler; `null` removes it and its control. A headset's play/pause button runs the handler `playbackState` calls for.
+- The controls appear once there is `metadata` or a `playbackState`, and go with `metadata = null` and `playbackState = "none"`. `metadata` with `"none"` shows as paused.
+- Packages need the `media_session` capability to write. Sandboxes also need `nsgo.MediaSession` in `Sandbox.Modules`, the controls being the whole app's. Bundles the web isolates in a frame have no `MediaSession`.
+- Android shows the media notification only once the app may post notifications, and keeps playing in the background only with `android: { media_playback: true }` in `nsgo.yaml`. Its notification has no stop button. A headset's buttons and the other media keys reach only an app that has played sound, so play the audio before expecting them.
+- Where the system has no media controls, the values are only read back.
+
 ## Track application addresses
 
 `UrlScheme` from `nsgo` reads and updates the current application address:
@@ -214,6 +240,7 @@ See [Application addresses](https://nsgo.dev/docs/addresses/) in NSGo's guides f
 | `<WebView>` scripts | Changing `injectedJavaScriptBeforeContentLoaded` reloads in place; changing `injectedJavaScript`, `userAgent`, `userAgentSuffix` or `mobile` recreates the web view (on HarmonyOS, either script recreates it). |
 | Audio (`nsgo/audio`) | `sound.play({ volume, rate, pan, loop, muted })` returns a handle with setters, `stop` and reactive `ended`. Release sounds with `close()` or view unmount; sandboxes count active loads against `Limits.Sounds` (default 256). |
 | Tray (`nsgo/desktop`) | A drawn icon follows its options live, and `title` shows beside it on macOS only. Linux needs a StatusNotifier host (GNOME needs its AppIndicator extension). |
+| Media controls | [`MediaSession`](#control-playback-from-the-system) is the system's media controls; it does not play audio. |
 | Sensors | `Sensors` mirrors Go's motion and activity methods using millisecond intervals. |
 | Permissions | `Permissions` (`status`, `request`, `openSettings`) and `nsgo/desktop`'s `guide` require matching `capabilities.permissions` in sandboxes; ungranted keys return `"unavailable"` or `false`. |
 | Canvas | `ctx.imageSmoothingEnabled = false` disables smoothing; `drawTintedImage(image, tint, ...args)` accepts `drawImage` coordinates. |

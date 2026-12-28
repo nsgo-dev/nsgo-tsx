@@ -90,7 +90,7 @@ plugins:
         hosts: [api.example.com, "*.cdn.example.com"]
       open_url: true # or { schemes: [https] }
       host: [search, "player.*"] # the app's handlers it may call
-      # webview: { hosts: [...], input: true, media: [microphone, camera] }, clipboard, picker, speech, text_to_speech, status_bar, notifications, biometrics, sign_in_with_apple, purchases, secrets, audio, gamepad, auth_session
+      # webview: { hosts: [...], input: true, media: [microphone, camera] }, clipboard, picker, speech, text_to_speech, status_bar, notifications, biometrics, sign_in_with_apple, purchases, secrets, audio, media_session, gamepad, auth_session
 ```
 
 ルートキーはオフラインに保管し、それを使ってリリースキーを認証したうえで、そのディレクトリ内のアプリに署名します。`go tool nsgo tsx keygen` は鍵ペアを出力するだけでファイルには書き込みません。ルートキー用と各リリースキー用でそれぞれ 1 回ずつ実行してください。公開鍵はフラグやアプリのコードに記述し、秘密鍵はリポジトリに含めず、`NSGO_ROOT_KEY` と `NSGO_RELEASE_KEY` を通じてのみツールへ渡します：

@@ -90,7 +90,7 @@ plugins:
         hosts: [api.example.com, "*.cdn.example.com"]
       open_url: true # or { schemes: [https] }
       host: [search, "player.*"] # the app's handlers it may call
-      # webview: { hosts: [...], input: true, media: [microphone, camera] }, clipboard, picker, speech, text_to_speech, status_bar, notifications, biometrics, sign_in_with_apple, purchases, secrets, audio, gamepad, auth_session
+      # webview: { hosts: [...], input: true, media: [microphone, camera] }, clipboard, picker, speech, text_to_speech, status_bar, notifications, biometrics, sign_in_with_apple, purchases, secrets, audio, media_session, gamepad, auth_session
 ```
 
 Giữ một khóa gốc (root key) ngoại tuyến và dùng nó để chứng nhận các khóa phát hành, sau đó ký ứng dụng trong thư mục đó. `go tool nsgo tsx keygen` in ra một cặp khóa và không ghi tệp nào; chạy nó một lần cho khóa gốc và một lần cho mỗi khóa phát hành. Khóa công khai được đưa vào cờ dòng lệnh và mã của ứng dụng; khóa bí mật nằm ngoài kho mã và chỉ đến được công cụ qua `NSGO_ROOT_KEY` và `NSGO_RELEASE_KEY`:

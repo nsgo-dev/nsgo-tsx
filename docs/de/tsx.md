@@ -90,7 +90,7 @@ plugins:
         hosts: [api.example.com, "*.cdn.example.com"]
       open_url: true # or { schemes: [https] }
       host: [search, "player.*"] # the app's handlers it may call
-      # webview: { hosts: [...], input: true, media: [microphone, camera] }, clipboard, picker, speech, text_to_speech, status_bar, notifications, biometrics, sign_in_with_apple, purchases, secrets, audio, gamepad, auth_session
+      # webview: { hosts: [...], input: true, media: [microphone, camera] }, clipboard, picker, speech, text_to_speech, status_bar, notifications, biometrics, sign_in_with_apple, purchases, secrets, audio, media_session, gamepad, auth_session
 ```
 
 Bewahren Sie einen Root-Schlüssel offline auf und zertifizieren Sie damit Release-Schlüssel; signieren Sie dann die App in diesem Verzeichnis. `go tool nsgo tsx keygen` gibt ein Schlüsselpaar aus und schreibt keine Datei; führen Sie es einmal für den Root und einmal für jeden Release-Schlüssel aus. Öffentliche Schlüssel gehören in Flags und den Code der App; geheime Schlüssel bleiben aus dem Repository heraus und erreichen das Tool nur über `NSGO_ROOT_KEY` und `NSGO_RELEASE_KEY`:

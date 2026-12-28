@@ -549,3 +549,16 @@ mount(App);`
 	app.Press("role:adjustable Size")
 	app.WaitFor(`text:at {"fraction":0.5}`, 5*time.Second)
 }
+
+// An isolated sandbox has no MediaSession even when Modules names it: the
+// bridge cannot carry its property writes.
+func TestWebIsolatedMediaSessionWithheld(t *testing.T) {
+	p := verified(t, `import * as nsgo from "nsgo";
+const { mount, Text } = nsgo;
+mount(() => <Text testID="got">{"media " + typeof (nsgo as Record<string, unknown>).MediaSession}</Text>);`,
+		nsgopkg.Capabilities{MediaSession: true})
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		return tsx.View{Package: p, Sandbox: tsx.Sandbox{Modules: []string{"nsgo.MediaSession"}}}
+	})
+	app.WaitFor("text:media undefined", 10*time.Second)
+}

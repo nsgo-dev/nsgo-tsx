@@ -29,6 +29,7 @@ var serviceExports = []export{
 	{"keymap", (*runtime).keymap},
 	{"Clipboard", (*runtime).clipboard},
 	{"Notifications", (*runtime).notifications},
+	{"MediaSession", (*runtime).mediaSession},
 	{"Permissions", (*runtime).permissions},
 	{"Storage", (*runtime).storage},
 	{"Secrets", (*runtime).secrets},

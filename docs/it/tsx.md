@@ -90,7 +90,7 @@ plugins:
         hosts: [api.example.com, "*.cdn.example.com"]
       open_url: true # or { schemes: [https] }
       host: [search, "player.*"] # the app's handlers it may call
-      # webview: { hosts: [...], input: true, media: [microphone, camera] }, clipboard, picker, speech, text_to_speech, status_bar, notifications, biometrics, sign_in_with_apple, purchases, secrets, audio, gamepad, auth_session
+      # webview: { hosts: [...], input: true, media: [microphone, camera] }, clipboard, picker, speech, text_to_speech, status_bar, notifications, biometrics, sign_in_with_apple, purchases, secrets, audio, media_session, gamepad, auth_session
 ```
 
 Conserva una chiave radice offline e usala per certificare le chiavi di rilascio, poi firma l'app in quella directory. `go tool nsgo tsx keygen` stampa una coppia di chiavi e non scrive alcun file; eseguilo una volta per la radice e una volta per ciascuna chiave di rilascio. Le chiavi pubbliche vanno nei flag e nel codice dell'app; le chiavi segrete restano fuori dal repository e raggiungono lo strumento solo tramite `NSGO_ROOT_KEY` e `NSGO_RELEASE_KEY`:

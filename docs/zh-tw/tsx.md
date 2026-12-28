@@ -90,7 +90,7 @@ plugins:
         hosts: [api.example.com, "*.cdn.example.com"]
       open_url: true # or { schemes: [https] }
       host: [search, "player.*"] # the app's handlers it may call
-      # webview: { hosts: [...], input: true, media: [microphone, camera] }, clipboard, picker, speech, text_to_speech, status_bar, notifications, biometrics, sign_in_with_apple, purchases, secrets, audio, gamepad, auth_session
+      # webview: { hosts: [...], input: true, media: [microphone, camera] }, clipboard, picker, speech, text_to_speech, status_bar, notifications, biometrics, sign_in_with_apple, purchases, secrets, audio, media_session, gamepad, auth_session
 ```
 
 請將根金鑰離線保存並用它簽發發行金鑰憑證，然後在該目錄中簽署應用程式。`go tool nsgo tsx keygen` 會印出一組金鑰對且不會寫入任何檔案；請為根金鑰與每個發行金鑰各執行一次。公開金鑰放進旗標與應用程式程式碼中；私密金鑰則不應放入儲存庫，僅透過 `NSGO_ROOT_KEY` 與 `NSGO_RELEASE_KEY` 傳遞給工具：

@@ -85,7 +85,7 @@ func TestCapabilitiesAllow(t *testing.T) {
 		}},
 		WebView: &WebView{Hosts: []string{"docs.com"}, Media: []string{"microphone"}},
 		OpenURL: &OpenURL{Schemes: []string{"https"}},
-		Host:    []string{"player.*", "search"}, Biometrics: true, Secrets: true, Audio: true, Gamepad: true, AuthSession: true, SignInWithApple: true, Purchases: true, TextToSpeech: true,
+		Host:    []string{"player.*", "search"}, Biometrics: true, Secrets: true, Audio: true, Gamepad: true, AuthSession: true, SignInWithApple: true, Purchases: true, TextToSpeech: true, MediaSession: true,
 	}
 	for _, tc := range []struct {
 		permission, resource, method string
@@ -127,6 +127,7 @@ func TestCapabilitiesAllow(t *testing.T) {
 		{"gamepad", "", "", true},
 		{"authSession", "", "", true},
 		{"textToSpeech", "", "", true},
+		{"mediaSession", "", "", true},
 		{"speech", "", "", false},
 	} {
 		if got := c.Allows(tc.permission, tc.resource, tc.method); got != tc.want {

@@ -46,6 +46,7 @@ plugins:
 | `webview` | `<WebView>` sources (`{ hosts: [...], input: true, media: [microphone, camera] }`) |
 | `clipboard`, `picker`, `speech`, `text_to_speech` | Clipboard, pickers, speech recognition and text-to-speech |
 | `status_bar`, `notifications`, `biometrics`, `auth_session` | Status bar, notifications, biometrics and auth sessions |
+| `media_session` | Writing `MediaSession`, the system's media controls |
 | `sign_in_with_apple`, `purchases`, `secrets` | Sign in with Apple, in-app purchases and partitioned secrets |
 | `audio`, `gamepad` | `nsgo/audio` sounds and `nsgo/gamepad` controllers |
 

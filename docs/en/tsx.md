@@ -114,7 +114,7 @@ plugins:
       open_url: true # or { schemes: [https] }
       host: [search, "player.*"] # the app's handlers it may call
       permissions: [camera, microphone] # system permission keys it may check, request, open settings for or guide
-      # webview: { hosts: [...], input: true, media: [microphone, camera] }, clipboard, picker, speech, text_to_speech, status_bar, notifications, biometrics, sign_in_with_apple, purchases, secrets, audio, gamepad, auth_session
+      # webview: { hosts: [...], input: true, media: [microphone, camera] }, clipboard, picker, speech, text_to_speech, status_bar, notifications, biometrics, sign_in_with_apple, purchases, secrets, audio, media_session, gamepad, auth_session
 ```
 
 Keep a root key offline and certify release keys with it, then sign the app in that directory with the TSX plugin's commands, which `nsgo tsx` runs in a module whose `go.mod` declares the plugin. `nsgo tsx keygen` prints a key pair and writes no file; run it once for the root and once for each release key. Public keys go in flags and the app's code; secret keys stay out of the repository and reach the plugin only through `NSGO_ROOT_KEY` and `NSGO_RELEASE_KEY`:

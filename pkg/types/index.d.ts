@@ -282,6 +282,19 @@ export interface NotificationsModule {
   on(event: "press", listener: (press: { id: string }) => void): () => void;
 }
 export declare const Notifications: NotificationsModule;
+/** The track the system's media controls show. */
+export interface MediaMetadata { title: string; artist?: string; album?: string }
+export type MediaSessionPlaybackState = "none" | "playing" | "paused";
+export type MediaSessionAction = "play" | "pause" | "stop";
+/** What the app plays, in the system's media controls (Lock Screen, notification shade, MPRIS, the browser's): `navigator.mediaSession`'s shape. Writes need the `mediaSession` capability in packages. */
+export interface MediaSessionModule {
+  /** `null` with a `playbackState` of `"none"` removes the app's controls. */
+  metadata: MediaMetadata | null;
+  playbackState: MediaSessionPlaybackState;
+  /** Sets the handler of a system control, replacing the last one; `null` removes it. Controls show once there is `metadata` or a `playbackState`. */
+  setActionHandler(action: MediaSessionAction, handler: (() => void) | null): void;
+}
+export declare const MediaSession: MediaSessionModule;
 /** A system permission key, or `"automation:<bundleID>"` for macOS Automation targeting a specific app. */
 export type Permission =
   | "accessibility"

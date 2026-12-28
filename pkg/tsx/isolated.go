@@ -1599,6 +1599,12 @@ func (b *isolatedBridge) buildManifest() (map[string]any, []any) {
 		}
 		modSpec := map[string]any{}
 		for _, k := range mObj.Keys() {
+			// MediaSession's writes are properties, which the bridge cannot
+			// carry: an isolated bundle has none rather than one that does
+			// nothing.
+			if modName == "nsgo" && k == "MediaSession" {
+				continue
+			}
 			v := mObj.Get(k)
 			modSpec[k] = classifyExport(modName, k, v)
 		}

@@ -46,6 +46,7 @@ plugins:
 | `webview` | `<WebView>` 地址来源（`{ hosts: [...], input: true, media: [microphone, camera] }`） |
 | `clipboard`、`picker`、`speech`、`text_to_speech` | 剪贴板、选择器、语音识别与语音合成 |
 | `status_bar`、`notifications`、`biometrics`、`auth_session` | 状态栏、通知、生物识别与认证会话 |
+| `media_session` | 写入 `MediaSession`（系统媒体控件） |
 | `sign_in_with_apple`、`purchases`、`secrets` | Apple 登录、应用内购买与隔离密钥存储 |
 | `audio`、`gamepad` | `nsgo/audio` 音效与 `nsgo/gamepad` 游戏手柄 |
 

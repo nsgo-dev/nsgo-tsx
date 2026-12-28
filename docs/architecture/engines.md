@@ -68,7 +68,7 @@ Each `js.Runtime` on the web is a realm of its own, a hidden iframe of the page'
 
 - Primitives are copied into Go and objects are handles; Go functions are JS functions calling back through one `syscall/js` function by ID, Go values objects whose prototype holds their type's methods and fields, both let go of when JS collects them (`FinalizationRegistry`).
 
-  Values export as moejs's adapter exports them (integers as `int64`, arrays as `[]any`), so the runtime reads them alike.
+  Values export as moejs's adapter exports them.
 - DevTools captures call stacks where JavaScript enters Go, so the browser's stack limit leaves room for the TSX caller and its source map.
 - What JS throws comes back as an `*Exception`, its stack read through the bundle's source map as on moejs; a JS error a Go function panics with is thrown in JS; any other Go panic unwinds JS and goes on in the Go code that called it, even if JS caught it.
 - Promise reactions and the browser's own callbacks run once Go gives the page its turn, after the engine's commit, not as the outermost call returns. What they call of Go runs under the app's root, untracked, and a commit follows (`engine_browser.go`).
@@ -115,4 +115,5 @@ Each `js.Runtime` on the web is a realm of its own, a hidden iframe of the page'
 | `Application.on` with a payload for each event it reports | `on("reopen")` alone | The rest of the app's events are not in `nsgo/desktop` yet |
 | `nsh.json` | `nsgo.yaml` | Configuration is YAML |
 | `nsh check` downloads `tsc` from npm | `go run` builds it | Only Go is assumed |
+| `MediaSession` | [Differs](runtime.md#mediasession) | Now Playing |
 | The modules `nsh`, `nsh/*`, `nsh:rt` | `nsgo`, `nsgo/*`, `nsgo:rt` | The product's name |

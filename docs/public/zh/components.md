@@ -107,7 +107,7 @@ function Mail() {
 
 | 模块 | 提供内容 | Go 副作用导入 |
 | --- | --- | --- |
-| `nsgo` | 响应式（`signal`、`computed`、`effect`、`batch`、`untracked`、`cleanup`、`resource`、`context`、`ErrorBoundary`、`mount`）、原语（`View`、`Text`、`Image`、`Scroll`、`List`、`Canvas`、`WebView`、`Video`、`Overlay`、`Shader`）、动画、手势、`Storage`、`Secrets`、`Permissions`、`Keyboard`、`Clipboard`、`Picker`、`UrlScheme`、`shadersAvailable`、`host` | 内置 |
+| `nsgo` | 响应式（`signal`、`computed`、`effect`、`batch`、`untracked`、`cleanup`、`resource`、`context`、`ErrorBoundary`、`mount`）、原语（`View`、`Text`、`Image`、`Scroll`、`List`、`Canvas`、`WebView`、`Video`、`Overlay`、`Shader`）、动画、手势、`Storage`、`Secrets`、`Permissions`、`Keyboard`、`Clipboard`、`Picker`、`UrlScheme`、`MediaSession`、`shadersAvailable`、`host` | 内置 |
 | `nsgo/base` | 无样式控件（`Input`、`Dialog`、`List`）、`TitleBar`、`createNavStack`、`NavStack`、`NavPage`、`AlertDialog`、`ToastManager`、`ToastStack` | 内置（下述会话型组件需按需导入） |
 | `nsgo/base/plot` | 声明式图表与标记 | 内置 |
 | `nsgo/ui` | 样式化 UI 控件（`Button`、`Input`、`Field`、`Tree`、`Toasts`、`NavHeader` 等） | `_ "github.com/nsgo-dev/nsgo-tsx/pkg/ui"` |
@@ -195,6 +195,32 @@ async function save() {
 - 它们仅适用于 macOS、Windows 与 Linux：其他平台上以 `ERR_FEATURE_UNAVAILABLE_ON_PLATFORM` 拒绝。
 - 沙盒需在 `Sandbox.Modules` 中放行 `nsgo/desktop`。`openPath` 与 `revealPath` 可能运行程序，因此放行其他导出不会带出它们：需放行整个模块、`"*"` 或逐个列出。声明了权限时，对话框需要 `picker`，`openPath` 与 `revealPath` 以 `ERR_ACCESS_DENIED` 拒绝。
 
+## 从系统控制播放
+
+`nsgo` 中的 `MediaSession` 把应用正在播放的内容显示在系统媒体控件中（锁屏与控制中心、Android 媒体控件、Windows 与 Linux 的媒体组件、浏览器），并接收其播放、暂停与停止操作，形态与 `navigator.mediaSession` 一致：
+
+```tsx
+import { MediaSession } from "nsgo";
+
+MediaSession.metadata = { title: "第 12 集", artist: "Ada", album: "Field Notes" };
+MediaSession.playbackState = "playing";
+MediaSession.setActionHandler("play", () => {
+  player.play(); // 应用自己的播放器
+  MediaSession.playbackState = "playing";
+});
+MediaSession.setActionHandler("pause", () => {
+  player.pause();
+  MediaSession.playbackState = "paused";
+});
+```
+
+- `metadata` 是 `{ title, artist?, album? }` 或 `null`；`playbackState` 是 `"playing"`、`"paused"` 或 `"none"`。曲目或状态变化时重新赋值。
+- `setActionHandler("play" | "pause" | "stop", handler)` 替换该操作的处理函数；`null` 移除处理函数和对应按钮。耳机的播放/暂停键按 `playbackState` 调用相应的处理函数。
+- 有 `metadata` 或 `playbackState` 后控件才出现；`metadata = null` 且 `playbackState = "none"` 时移除。`"none"` 状态下的 `metadata` 显示为已暂停。
+- 包写入时需要 `media_session` 权限。沙盒还需在 `Sandbox.Modules` 中列出 `nsgo.MediaSession`，因为媒体控件属于整个应用。Web 上在 iframe 中隔离运行的包没有 `MediaSession`。
+- Android 仅在应用可以发送通知时显示媒体通知，且仅在启用 `nsgo.yaml` 的 `android.media_playback` 后才能在后台持续播放。通知中没有停止按钮。耳机按键等媒体按键只会发给播放过声音的应用。
+- 系统没有媒体控件时，写入的值只能读回。
+
 ## 监听应用地址
 
 `nsgo` 中的 `UrlScheme` 用于读取与更新当前应用地址：
@@ -214,6 +240,7 @@ async function save() {
 | `<WebView>` 脚本 | 修改 `injectedJavaScriptBeforeContentLoaded` 会在原视图内重新加载；修改 `injectedJavaScript`、`userAgent`、`userAgentSuffix` 或 `mobile` 会重建视图（HarmonyOS 下修改任一脚本都会重建）。 |
 | 音频（`nsgo/audio`） | `sound.play({ volume, rate, pan, loop, muted })` 返回带控制方法、`stop` 和响应式 `ended` 的播放句柄。音频在 `close()` 或视图卸载时释放；沙盒中活跃加载数计入 `Limits.Sounds`（默认 256）。 |
 | 托盘（`nsgo/desktop`） | 自绘图标会随选项实时更新，`title` 仅在 macOS 上显示在图标旁。Linux 需要 StatusNotifier 宿主（GNOME 需安装 AppIndicator 扩展）。 |
+| 媒体控件 | [`MediaSession`](#从系统控制播放) 是系统的媒体控件，本身不播放音频。 |
 | 传感器（Sensors） | 镜像 Go 的运动与活动接口，时间间隔单位为毫秒。 |
 | 权限（Permissions） | `Permissions`（`status`、`request`、`openSettings`）及 `nsgo/desktop` 的 `guide` 在沙盒中需声明对应的 `capabilities.permissions`；未授权键返回 `"unavailable"` 或 `false`。 |
 | 画布（Canvas） | `ctx.imageSmoothingEnabled = false` 可关闭像素平滑；`drawTintedImage(image, tint, ...args)` 接受与 `drawImage` 相同的坐标参数。 |

@@ -90,7 +90,7 @@ plugins:
         hosts: [api.example.com, "*.cdn.example.com"]
       open_url: true # or { schemes: [https] }
       host: [search, "player.*"] # the app's handlers it may call
-      # webview: { hosts: [...], input: true, media: [microphone, camera] }, clipboard, picker, speech, text_to_speech, status_bar, notifications, biometrics, sign_in_with_apple, purchases, secrets, audio, gamepad, auth_session
+      # webview: { hosts: [...], input: true, media: [microphone, camera] }, clipboard, picker, speech, text_to_speech, status_bar, notifications, biometrics, sign_in_with_apple, purchases, secrets, audio, media_session, gamepad, auth_session
 ```
 
 Bir kök anahtarı çevrimdışı tutun ve sürüm anahtarlarını onunla sertifikalandırın, ardından uygulamayı o dizinde imzalayın. `go tool nsgo tsx keygen` bir anahtar çifti yazdırır ve hiçbir dosya yazmaz; onu kök için bir kez ve her sürüm anahtarı için bir kez çalıştırın. Açık anahtarlar bayraklara ve uygulamanın koduna girer; gizli anahtarlar depo dışında kalır ve araca yalnızca `NSGO_ROOT_KEY` ve `NSGO_RELEASE_KEY` aracılığıyla ulaşır:

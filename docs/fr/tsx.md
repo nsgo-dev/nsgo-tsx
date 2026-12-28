@@ -90,7 +90,7 @@ plugins:
         hosts: [api.example.com, "*.cdn.example.com"]
       open_url: true # ou { schemes: [https] }
       host: [search, "player.*"] # les gestionnaires de l’application qu’il peut appeler
-      # webview: { hosts: [...], input: true, media: [microphone, camera] }, clipboard, picker, speech, text_to_speech, status_bar, notifications, biometrics, sign_in_with_apple, purchases, secrets, audio, gamepad, auth_session
+      # webview: { hosts: [...], input: true, media: [microphone, camera] }, clipboard, picker, speech, text_to_speech, status_bar, notifications, biometrics, sign_in_with_apple, purchases, secrets, audio, media_session, gamepad, auth_session
 ```
 
 Conservez une clé racine hors ligne et certifiez des clés de publication avec celle-ci, puis signez l’application dans ce répertoire. `go tool nsgo tsx keygen` affiche une paire de clés et n’écrit aucun fichier ; exécutez-le une fois pour la clé racine et une fois pour chaque clé de publication. Les clés publiques vont dans les drapeaux et le code de l’application ; les clés secrètes restent hors du dépôt et ne parviennent à l’outil que via `NSGO_ROOT_KEY` et `NSGO_RELEASE_KEY` :

@@ -90,7 +90,7 @@ plugins:
         hosts: [api.example.com, "*.cdn.example.com"]
       open_url: true # or { schemes: [https] }
       host: [search, "player.*"] # the app's handlers it may call
-      # webview: { hosts: [...], input: true, media: [microphone, camera] }, clipboard, picker, speech, text_to_speech, status_bar, notifications, biometrics, sign_in_with_apple, purchases, secrets, audio, gamepad, auth_session
+      # webview: { hosts: [...], input: true, media: [microphone, camera] }, clipboard, picker, speech, text_to_speech, status_bar, notifications, biometrics, sign_in_with_apple, purchases, secrets, audio, media_session, gamepad, auth_session
 ```
 
 Mantenha uma chave raiz offline e certifique chaves de release com ela, depois assine o app nesse diretório. `go tool nsgo tsx keygen` imprime um par de chaves e não grava nenhum arquivo; execute-o uma vez para a raiz e uma vez para cada chave de release. As chaves públicas vão em flags e no código do app; as chaves secretas ficam fora do repositório e chegam à ferramenta apenas por `NSGO_ROOT_KEY` e `NSGO_RELEASE_KEY`:

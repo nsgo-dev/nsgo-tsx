@@ -90,7 +90,7 @@ plugins:
         hosts: [api.example.com, "*.cdn.example.com"]
       open_url: true # or { schemes: [https] }
       host: [search, "player.*"] # the app's handlers it may call
-      # webview: { hosts: [...], input: true, media: [microphone, camera] }, clipboard, picker, speech, text_to_speech, status_bar, notifications, biometrics, sign_in_with_apple, purchases, secrets, audio, gamepad, auth_session
+      # webview: { hosts: [...], input: true, media: [microphone, camera] }, clipboard, picker, speech, text_to_speech, status_bar, notifications, biometrics, sign_in_with_apple, purchases, secrets, audio, media_session, gamepad, auth_session
 ```
 
 Simpan root key secara offline dan sertifikasi release key dengannya, lalu tandatangani aplikasi di direktori tersebut. `go tool nsgo tsx keygen` mencetak pasangan kunci dan tidak menulis file apa pun; jalankan sekali untuk root dan sekali untuk setiap release key. Kunci publik dimasukkan ke flag dan kode aplikasi; kunci rahasia tetap di luar repositori dan hanya mencapai tool melalui `NSGO_ROOT_KEY` dan `NSGO_RELEASE_KEY`:

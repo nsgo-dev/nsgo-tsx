@@ -101,3 +101,14 @@ An icon prop takes a name `ui.Icons` gave or an SVG document. An app lists the L
 - A key an `nsgo/i18n` language lacks comes from its CLDR parents, then from English ([localization](../public/en/localization.md#fallbacks)), and the app shows the language of its text that suits its locale best (`i18n.Catalog.Match`).
 
   It is withheld from sandboxes unless `Sandbox.Modules` names it.
+
+## MediaSession
+
+`MediaSession` sits on `core.Scope.SetNowPlaying`. It departs from NSH:
+
+| NSH | NSGo | Why |
+| --- | --- | --- |
+| Action handlers claim the media buttons before there is metadata or a state | Handlers alone publish nothing | `SetNowPlaying` publishes one card with its commands |
+| The Android notification has a stop button | It has none | NSGo draws the notification, with none for stop |
+| `"none"` with metadata shows nothing playing or paused | It shows as paused | NSGo's `NowPlaying` has a rate, no state |
+| Left to the host app in embedded views | Withheld from sandboxed views unless `Sandbox.Modules` names it, and from bundles the web isolates in a frame; a trusted embedded view publishes as the app does | An NSGo app is Go, which embeds what it trusts; the bridge to an isolated frame carries no property writes |

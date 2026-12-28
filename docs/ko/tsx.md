@@ -90,7 +90,7 @@ plugins:
         hosts: [api.example.com, "*.cdn.example.com"]
       open_url: true # or { schemes: [https] }
       host: [search, "player.*"] # the app's handlers it may call
-      # webview: { hosts: [...], input: true, media: [microphone, camera] }, clipboard, picker, speech, text_to_speech, status_bar, notifications, biometrics, sign_in_with_apple, purchases, secrets, audio, gamepad, auth_session
+      # webview: { hosts: [...], input: true, media: [microphone, camera] }, clipboard, picker, speech, text_to_speech, status_bar, notifications, biometrics, sign_in_with_apple, purchases, secrets, audio, media_session, gamepad, auth_session
 ```
 
 루트 키는 오프라인으로 보관하고 그 키로 릴리스 키를 인증한 뒤, 해당 디렉터리에서 앱에 서명하세요. `go tool nsgo tsx keygen`은 키 쌍을 출력하며 파일을 작성하지 않습니다. 루트 키용으로 한 번, 각 릴리스 키용으로 한 번씩 실행하세요. 공개 키는 플래그와 앱 코드에 넣고, 비밀 키는 저장소 밖에 두며 `NSGO_ROOT_KEY`와 `NSGO_RELEASE_KEY`를 통해서만 도구에 전달합니다:

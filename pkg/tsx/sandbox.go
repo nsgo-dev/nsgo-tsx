@@ -162,7 +162,7 @@ func (s Sandbox) isolationWith(sharesPageAuthority, hasIsolatedFrame bool) error
 	return nil
 }
 
-// SandboxModules are the modules a sandboxed bundle imports without Sandbox.Modules naming them: NSGo's own, with what is registered into them SandboxSafe, none of the Go functions registered with RegisterFunctions, and none of their exports that act on the whole app (setColorScheme, BackHandler.exitApp).
+// SandboxModules are the modules a sandboxed bundle imports without Sandbox.Modules naming them: NSGo's own, with what is registered into them SandboxSafe, none of the Go functions registered with RegisterFunctions, and none of their exports that act on the whole app (setColorScheme, MediaSession, BackHandler.exitApp).
 var SandboxModules = []string{"nsgo", "nsgo:rt", "nsgo/base", "nsgo/base/plot", "nsgo/ui", "nsgo/ui/chat", "nsgo/mobile", "nsgo/gamepad", "nsgo/audio"}
 
 // ViewOptions selects an exported component to render from a bundle. An empty Export keeps the bundle's entry-mounted root. Props are the component's props object, as JSON encodes and decodes them, so each view gets a copy of its own and the bundle reaches no Go value through them.
@@ -387,7 +387,7 @@ func (s *sandboxed) importsExport(module, name string) bool {
 }
 
 // appWide are the exports of NSGo's own modules, and their members, that act on the whole app rather than the view showing them, as Scrollbar.setTheme does: sandboxed bundles get them only as Sandbox.Modules names them. setColorScheme forces every window's appearance, BackHandler.exitApp leaves the app, and openPath and revealPath hand a file to another program, which openPath may run.
-var appWide = map[string]bool{"nsgo.setColorScheme": true, "nsgo/mobile.BackHandler.exitApp": true,
+var appWide = map[string]bool{"nsgo.setColorScheme": true, "nsgo.MediaSession": true, "nsgo/mobile.BackHandler.exitApp": true,
 	"nsgo/desktop.Tray": true, "nsgo/desktop.Application": true, "nsgo/desktop.Application.quit": true,
 	"nsgo/desktop.openPath": true, "nsgo/desktop.revealPath": true}
 
