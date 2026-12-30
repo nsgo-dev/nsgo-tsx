@@ -69,8 +69,13 @@ func newEachDocWithLimit(t *testing.T, source string, nodes int) *eachDoc {
 		}
 		d.parent = r.newElement("view")
 		r.insertValue(d.parent, d.extras.Get("out"), nil)
-		return core.View{}
-	})
+		// Mount in a short Scroll with ViewPacing so core keeps distant rows
+		// past eagerRows waiting as placeholders until the test builds them.
+		return core.Scroll{
+			Style:    core.Style{Height: core.Pt(100)},
+			Children: []core.Node{d.parent.elem},
+		}
+	}, nsgotest.ViewPacing())
 	return d
 }
 

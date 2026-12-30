@@ -66,12 +66,11 @@ type RichDecoration struct {
 	Key      string
 }
 
-func (p RichPluginSpec) plugin(e *Editor, key string) *richeditor.Plugin {
+func (p RichPluginSpec) plugins(e *Editor, key string) []*richeditor.Plugin {
 	if p.Key != "" {
 		key = p.Key
 	}
-	out := &richeditor.Plugin{Key: key}
-	var keymap *richeditor.Plugin
+	var list []*richeditor.Plugin
 	if len(p.Keys) > 0 {
 		bindings := make(map[string]richeditor.Command, len(p.Keys))
 		for k, c := range p.Keys {
@@ -80,14 +79,12 @@ func (p RichPluginSpec) plugin(e *Editor, key string) *richeditor.Plugin {
 				e.check = append(e.check, checked{key + ": " + k, c})
 			}
 		}
-		keymap = richeditor.Keymap(key+"Keys", bindings)
+		list = append(list, richeditor.Keymap(key+"Keys", bindings))
 	}
-	if keymap != nil || p.HandleKeyDown != nil {
+	out := &richeditor.Plugin{Key: key}
+	if f := p.HandleKeyDown; f != nil {
 		out.HandleKeyDown = func(_ *richeditor.Session, name string) bool {
-			if keymap != nil && keymap.HandleKeyDown(e.s, name) {
-				return true
-			}
-			return p.HandleKeyDown != nil && p.HandleKeyDown(e, name)
+			return f(e, name)
 		}
 	}
 	if f := p.HandleTextInput; f != nil {
@@ -136,5 +133,5 @@ func (p RichPluginSpec) plugin(e *Editor, key string) *richeditor.Plugin {
 			return got
 		}
 	}
-	return out
+	return append(list, out)
 }

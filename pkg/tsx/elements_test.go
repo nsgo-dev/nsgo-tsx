@@ -1448,3 +1448,99 @@ mount(App);`)
 		}
 	}
 }
+
+func TestNodeAnimateLayoutAndRootLayoutAnimation(t *testing.T) {
+	app := run(t, `import { mount, signal, LayoutAnimation, Text, View, type YNode } from "nsgo";
+function App() {
+	let left: YNode | undefined;
+	const leftH = signal(20), rightH = signal(20), log = signal("");
+	const cfg = { duration: 200, update: { type: "linear" as const } };
+	return <View style={{ width: 360, height: 300 }}>
+		<View style={{ flexDirection: "row", width: 300, height: 180 }}>
+			<View ref={(n) => { left = n; }} style={{ width: 150, height: 180 }}>
+				<View testID="a" style={{ width: 100, height: leftH() }} />
+				<View testID="b" style={{ width: 100, height: 20 }} />
+			</View>
+			<View style={{ width: 150, height: 180 }}>
+				<View testID="c" style={{ width: 100, height: rightH() }} />
+				<View testID="d" style={{ width: 100, height: 20 }} />
+			</View>
+		</View>
+		<View style={{ flexDirection: "row", gap: 12 }}>
+			<Text testID="scoped" onPress={() => {
+				left?.animateLayout(cfg, () => log.set(log() + "node;"));
+				leftH.set(60);
+				rightH.set(60);
+			}}>Scoped</Text>
+			<Text testID="global" onPress={() => {
+				LayoutAnimation.configureNext(cfg, () => log.set(log() + "root;"));
+				leftH.set(20);
+				rightH.set(20);
+			}}>Global</Text>
+			<Text testID="log">{() => "log:" + log()}</Text>
+		</View>
+	</View>;
+}
+mount(App);`, nsgotest.ManualFrames())
+
+	app.Press("id:scoped")
+	app.Settle()
+	b := app.Find("id:b")
+	d := app.Find("id:d")
+	if b.Frame.Origin.Y != 60 || b.ShownFrame.Origin.Y != 20 {
+		t.Fatalf("scoped left sibling b: frame.Y=%v shown.Y=%v, want frame 60 shown 20", b.Frame.Origin.Y, b.ShownFrame.Origin.Y)
+	}
+	if d.Frame.Origin.Y != 60 || d.ShownFrame.Origin.Y != 60 {
+		t.Fatalf("unrelated right sibling d: frame.Y=%v shown.Y=%v, want both 60", d.Frame.Origin.Y, d.ShownFrame.Origin.Y)
+	}
+	if got := app.Find("id:log").Text; got != "log:" {
+		t.Fatalf("onEnd ran before animation finished: %q", got)
+	}
+	app.Advance(250 * time.Millisecond)
+	app.Settle()
+	if got := app.Find("id:log").Text; got != "log:node;" {
+		t.Fatalf("after scoped animateLayout: %q, want %q", got, "log:node;")
+	}
+
+	app.Press("id:global")
+	app.Settle()
+	b = app.Find("id:b")
+	d = app.Find("id:d")
+	if b.Frame.Origin.Y != 20 || b.ShownFrame.Origin.Y != 60 {
+		t.Fatalf("global left sibling b: frame.Y=%v shown.Y=%v, want frame 20 shown 60", b.Frame.Origin.Y, b.ShownFrame.Origin.Y)
+	}
+	if d.Frame.Origin.Y != 20 || d.ShownFrame.Origin.Y != 60 {
+		t.Fatalf("global right sibling d: frame.Y=%v shown.Y=%v, want frame 20 shown 60", d.Frame.Origin.Y, d.ShownFrame.Origin.Y)
+	}
+	app.Advance(250 * time.Millisecond)
+	app.Settle()
+	if got := app.Find("id:log").Text; got != "log:node;root;" {
+		t.Fatalf("after global LayoutAnimation: %q, want %q", got, "log:node;root;")
+	}
+}
+
+func TestBaseTreeOnItemPress(t *testing.T) {
+	if decl := tsx.Declarations()["types/nsgo/base.d.ts"]; !strings.Contains(decl, "onItemPress?: (e: { id: string; press: PressEvent }) => void") {
+		t.Fatalf("nsgo/base.d.ts missing Tree onItemPress declaration")
+	}
+	app := run(t, `import { mount, signal, Text, View } from "nsgo";
+import { Tree } from "nsgo/base";
+function App() {
+	const pressed = signal("");
+	return <View style={{ width: 300, height: 240 }}>
+		<Tree
+			items={[{ id: "readme", label: "README.md" }]}
+			itemStyle={{ height: 24 }}
+			style={{ height: 120 }}
+			onItemPress={({ id, press }) => pressed.set(id + ":" + press.clickCount)}
+		/>
+		<Text testID="out">{() => "pressed:" + pressed()}</Text>
+	</View>;
+}
+mount(App);`)
+	app.Press("text:README.md")
+	app.Settle()
+	if got := app.Find("id:out").Text; got != "pressed:readme:1" {
+		t.Fatalf("Tree onItemPress = %q, want %q", got, "pressed:readme:1")
+	}
+}

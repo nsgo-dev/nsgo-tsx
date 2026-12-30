@@ -98,7 +98,8 @@ func init() {
 	Register("nsgo/base", map[string]core.Node{"NumberInput": base.NumberInput{}}, options(Event("OnChange", "value"), Event("OnSubmit", "value"))...)
 	Register("nsgo/base", map[string]core.Node{"OtpInput": base.OtpInput{}}, options(Event("OnChange", "value"), Event("OnComplete", "value"))...)
 	Register("nsgo/base", map[string]core.Node{"Tree": base.Tree{}}, options(Event("OnExpandedChange", "expanded"),
-		Event("OnSelectedChange", "selected"), Event("OnExpand", "id"), Event("OnCollapse", "id"), Event("OnAction", "id"))...)
+		Event("OnSelectedChange", "selected"), Event("OnExpand", "id"), Event("OnCollapse", "id"), Event("OnAction", "id"),
+		Event("OnItemPress", "id", "press"))...)
 	Register("nsgo/base", map[string]core.Node{
 		"Carousel":               base.Carousel{},
 		"CarouselContent":        base.CarouselContent{},

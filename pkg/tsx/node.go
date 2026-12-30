@@ -55,6 +55,19 @@ func (n *node) CommitComposition() {
 	}
 }
 
+// AnimateLayout animates layout changes in n and what they push or resize on the next commit.
+func (n *node) AnimateLayout(config, onEnd js.Value) {
+	anim := n.r.layoutAnimation(config)
+	if isFunction(onEnd) {
+		anim.OnEnd = func() { n.r.call(onEnd) }
+	}
+	if ref := n.coreRef(); ref != nil {
+		ref.AnimateLayout(anim)
+	} else if anim.OnEnd != nil {
+		anim.OnEnd()
+	}
+}
+
 // SetSelection selects start..end of an <Input>, a caret without end.
 func (n *node) SetSelection(start int, end js.Value) {
 	ref := n.coreRef()

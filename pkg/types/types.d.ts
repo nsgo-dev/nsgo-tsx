@@ -1,6 +1,6 @@
 // The element and JSX types of nsgo: styles, props, events and nodes.
 
-import type { AnimatedNode, AnimatedValue, ViewabilityConfig, ViewToken } from "./index";
+import type { AnimatedNode, AnimatedValue, LayoutAnimationConfig, ViewabilityConfig, ViewToken } from "./index";
 import type { StatusBar } from "./base";
 
 /** A style, or a list of styles (nested lists included) merged left to
@@ -738,6 +738,7 @@ export interface YNode {
   blur(): void;
   setSelection(start: number, end?: number): void;
   commitComposition(): void;
+  animateLayout(config: LayoutAnimationConfig, onEnd?: () => void): void;
   command(name: string, args?: unknown): void;
   scrollTo(options: { x?: number; y?: number; animated?: boolean }): void;
   scrollBy(options: { x?: number; y?: number }): void;

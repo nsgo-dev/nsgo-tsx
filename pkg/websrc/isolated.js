@@ -722,6 +722,11 @@
     commitComposition() {
       emit({ op: "nodeCall", id: this._id, method: "commitComposition" });
     },
+    animateLayout(config, onEnd) {
+      const args = [encodeVal(config)];
+      if (typeof onEnd === "function") args.push(encodeVal(onEnd));
+      emit({ op: "nodeCall", id: this._id, method: "animateLayout", args });
+    },
     scrollTo(opts) {
       emit({ op: "nodeCall", id: this._id, method: "scrollTo", args: [encodeVal(opts)] });
     },

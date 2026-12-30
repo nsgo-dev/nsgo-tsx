@@ -854,17 +854,13 @@ func (r *runtime) layoutAnimationModule() js.Value {
 	m := r.vm.NewObject()
 	_ = m.Set("configureNext", r.function(func(call js.FunctionCall) js.Value {
 		anim := r.layoutAnimation(arg(call, 0))
-		r.cx.AnimateLayout(anim)
 		if end := arg(call, 1); isFunction(end) {
-			d := millis(r.options(arg(call, 0)).float("duration", 0))
-			for _, p := range []*core.LayoutTransition{anim.Create, anim.Update, anim.Delete} {
-				if p != nil {
-					if e := p.End(); e > d {
-						d = e
-					}
-				}
-			}
-			r.cx.AfterFunc(d, func() { r.call(end) })
+			anim.OnEnd = func() { r.call(end) }
+		}
+		if ref := r.root.elem.Ref(); ref != nil {
+			ref.AnimateLayout(anim)
+		} else if anim.OnEnd != nil {
+			anim.OnEnd()
 		}
 		return js.Undefined()
 	}))

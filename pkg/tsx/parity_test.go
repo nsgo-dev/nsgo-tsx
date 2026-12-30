@@ -112,6 +112,7 @@ var excludedControls = map[string]map[string]string{
 		"ColorCopyMenu":     "a part of ColorPicker, as ColorChannels is: it copies the picker's color, and NSH exports no such part (website/modules/nsh-base.md:30)",
 		"ColorNotationMenu": "a part of ColorPicker, as ColorChannels is: it chooses the notation the picker's fields spell the color in, and NSH exports no such part (website/modules/nsh-base.md:30)",
 		"ResizeHandle":      "a part of ResizablePanelGroup, which places and drags it; NSH keeps resize_handle in Rust (crates/nsh-base/src/lib.rs:224) and exports none from nsh/base (website/modules/nsh-base.md:30)",
+		"ShortcutInput":     "newly added in NSGo; exposing ShortcutInput in TSX and deciding its sandbox surface is left for a change of its own",
 		"SuggestList":       "it shows a core.Suggest, the query a Go text field owns, which JS cannot make yet; NSH has no SuggestList (no suggest module in crates/nsh-base/src, and none in website/modules/nsh-base.md:30)",
 		"TokenInput":        "it edits a base.TokenDraft and takes a base.TokenInputState, Go values JS cannot make yet; ui/chat's Composer holds one in Go",
 	},
@@ -121,6 +122,7 @@ var excludedControls = map[string]map[string]string{
 		"LinkHint":     "a tooltip part ui.Link renders as the pointer rests on it, not a component an app places",
 		"Press":        "the press behavior ui's buttons and rows are built on: it draws the app's children, and NSH's pressable is core's, not a component (crates/nsh-core/src, no Press in website/modules/nsh-base.md:30)",
 		"ResizeHandle": "a part of ResizablePanelGroup, as base.ResizeHandle is; NSH exports none from nsh/base (website/modules/nsh-base.md:30)",
+		"ShortcutInput": "newly added in NSGo; exposing ShortcutInput in TSX and deciding its sandbox surface is left for a change of its own",
 		"SuggestList":  "it shows a core.Suggest, the query a Go text field owns, which JS cannot make yet; NSH has no SuggestList (no suggest module in crates/nsh-base/src, and none in website/modules/nsh-base.md:30)",
 	},
 }

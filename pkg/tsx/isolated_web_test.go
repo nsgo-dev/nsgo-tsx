@@ -549,3 +549,51 @@ mount(App);`
 	app.Press("role:adjustable Size")
 	app.WaitFor(`text:at {"fraction":0.5}`, 5*time.Second)
 }
+
+func TestWebIsolatedNodeAnimateLayout(t *testing.T) {
+	const src = `import { mount, signal, Text, View, type YNode } from "nsgo";
+function App() {
+	let box: YNode | undefined;
+	const tall = signal(false);
+	const done = signal("");
+	return <View style={{ width: 240, height: 240 }}>
+		<View ref={(n) => { box = n; }} style={{ width: 120, height: 160 }}>
+			<View testID="iso-a" style={{ width: 80, height: tall() ? 60 : 20 }} />
+			<View testID="iso-b" style={{ width: 80, height: 20 }} />
+		</View>
+		<Text testID="iso-anim" onPress={() => {
+			box?.animateLayout({ duration: 80, update: { type: "linear" } }, () => done.set("done"));
+			tall.set(true);
+		}}>Animate</Text>
+		<Text testID="iso-done">{() => "state:" + (tall() ? "tall" : "short") + ":" + done()}</Text>
+	</View>;
+}
+mount(App);`
+	code, err := bundler.Compile(fstest.MapFS{"App.tsx": {Data: []byte(src)}}, "App.tsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, _ := nsgopkg.GenerateKey()
+	release, _ := nsgopkg.GenerateKey()
+	cert, err := nsgopkg.Certify(root, release.Public().(ed25519.PublicKey), []string{"com.example.*"}, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := nsgopkg.Build(nsgopkg.Contents{App: nsgopkg.App{ID: "com.example.anim", Build: 1}, Source: code, Capabilities: nsgopkg.Capabilities{}}, release, cert)
+	if err != nil {
+		t.Fatal(err)
+	}
+	trust := nsgopkg.NewTrust()
+	trust.AddRoot(root.Public().(ed25519.PublicKey))
+	p, err := trust.Verify(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		return tsx.View{Package: p}
+	})
+	app.WaitFor("id:iso-anim", 10*time.Second)
+	app.Press("id:iso-anim")
+	app.WaitFor("text:state:tall:done", 5*time.Second)
+}

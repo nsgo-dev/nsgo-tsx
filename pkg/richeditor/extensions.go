@@ -335,9 +335,9 @@ func (spec RichExtensionSpec) extension(e *Editor, o map[string]any) ([]richedit
 	if spec.AddProseMirrorPlugins != nil {
 		specs := spec.AddProseMirrorPlugins(o)
 		x.Plugins = func(*richeditor.Schema) []*richeditor.Plugin {
-			out := make([]*richeditor.Plugin, len(specs))
+			var out []*richeditor.Plugin
 			for i, p := range specs {
-				out[i] = p.plugin(e, fmt.Sprintf("%s%d", spec.Name, i))
+				out = append(out, p.plugins(e, fmt.Sprintf("%s%d", spec.Name, i))...)
 			}
 			return out
 		}
