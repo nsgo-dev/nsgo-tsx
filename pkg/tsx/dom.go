@@ -286,7 +286,14 @@ func (r *runtime) prop(call js.FunctionCall) js.Value {
 // again when what it read changes.
 func (r *runtime) bindProp(call js.FunctionCall) js.Value {
 	n, name, fn := r.mustNode(arg(call, 0)), arg(call, 1).String(), arg(call, 2)
-	r.cx.RenderEffect(func() { r.setProp(n, name, r.call(fn)) })
+	r.cx.RenderEffect(func() {
+		v := r.call(fn)
+		if _, ok := v.(*js.Object); ok {
+			r.decoding(func() { r.setProp(n, name, v) })
+		} else {
+			r.setProp(n, name, v)
+		}
+	})
 	return js.Undefined()
 }
 

@@ -202,11 +202,18 @@ func Sandboxed(name, src string, s Sandbox, options ...ViewOptions) func(cx *cor
 
 // renderExport mounts the entry module's export name as a component in the runtime's root, in place of what the entry mounted, with props, under a child owner so it has state of its own.
 func (r *runtime) renderExport(name string, props map[string]any) {
-	exports, _ := r.vm.Get(exportsGlobal).(*js.Object)
-	if exports == nil || !defined(exports.Get(name)) {
+	var component js.Value
+	if r.exports != nil {
+		if err := r.reading(func() { component = r.exports.Get(name) }); err != nil {
+			if r.interrupted.Load() {
+				return
+			}
+			panic(r.failure(err))
+		}
+	}
+	if !defined(component) {
 		panic(fmt.Errorf("%w: %q", ErrNoViewExport, name))
 	}
-	component := exports.Get(name)
 	if !isFunction(component) {
 		panic(fmt.Errorf("%w: %q", ErrViewExportNotComponent, name))
 	}
@@ -314,9 +321,12 @@ func (s Sandbox) start(cx *core.Scope, name, src string) *runtime {
 		r.watch(r.current)
 		defer func() { r.current = nil }()
 	}
+	r.guardEntries()
 	if err, _ := r.within(limits.Load, func() error {
-		_, err := r.vm.RunScript(name, src)
-		return err
+		if _, err := r.vm.RunScript(name, src); err != nil || !s.plugin && !s.exportView {
+			return err
+		}
+		return attempt(func() { r.exports, _ = r.vm.Get(exportsGlobal).(*js.Object) })
 	}); err != nil && !r.interrupted.Load() {
 		err = r.failure(err)
 		if trackView {
@@ -336,8 +346,11 @@ func (r *runtime) failure(err error) error {
 		return stopped
 	}
 	var exception *js.Exception
-	if errors.As(err, &exception) && strings.HasPrefix(exception.Value().String(), "RangeError: match timeout after") {
-		return ErrBudget
+	if errors.As(err, &exception) {
+		text := ""
+		if r.reading(func() { text = exception.Value().String() }) == nil && strings.HasPrefix(text, "RangeError: match timeout after") {
+			return ErrBudget
+		}
 	}
 	return err
 }

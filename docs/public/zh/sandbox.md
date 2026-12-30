@@ -27,7 +27,7 @@ order: 45
 | 字段 | 插件 `limits` 键 | 默认值 | 作用范围 |
 | --- | --- | --- | --- |
 | `Load` | `load` | `10s` | 入口模块加载执行预算 |
-| `Call` | `call` | `2s` | 原生单次 JS 时间片预算（含定时器、Promise 与正则） |
+| `Call` | `call` | `2s` | 原生单次 JS 时间片预算（含定时器、Promise、正则与宿主读取的访问器） |
 | `CallTotal` | `call-total` | `0` | 单次插件调用或视图事件的墙钟截止时间（含等待时间） |
 | `Harden` | — | `true` | 移除 `eval`、禁止 `Function` 构造器并冻结内置对象 |
 | `Nodes` | `nodes` | `200,000` | 最大存活元素数；超限以 `ERR_NSH_QUOTA_EXCEEDED` 终止 VM |

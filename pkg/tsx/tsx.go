@@ -10,6 +10,7 @@
 package tsx
 
 import (
+	"cmp"
 	"fmt"
 	"log"
 	"reflect"
@@ -149,6 +150,8 @@ type runtime struct {
 	committing bool
 	// exportView says a view renders one of the entry module's exports, so mount attaches nothing and runs nothing of what it is given.
 	exportView bool
+	// exports are the entry module's, which a plugin's calls and a view of one of them read.
+	exports *js.Object
 	// retainPromiseJobs keeps a native plugin's unstarted work across a budget cut.
 	retainPromiseJobs bool
 	// shadersOK is what shadersAvailable() reads, made on its first read.
@@ -372,6 +375,53 @@ func (r *runtime) invoke(fn js.Callable, this js.Value, args ...js.Value) (v js.
 		return err
 	})
 	return
+}
+
+// reading runs fn, Go code that reads the bundle's values and so may run its accessors, traps and conversions, in one JS slice, and returns what it threw or was cut for, or why it did not run. In a slice already under way, an interruption goes on through it.
+func (r *runtime) reading(fn func()) error {
+	ran := false
+	read, _ := js.AssertFunction(r.function(func(js.FunctionCall) js.Value {
+		ran = true
+		fn()
+		return js.Undefined()
+	}))
+	_, err, _ := r.invoke(read, js.Undefined())
+	if err != nil {
+		if _, ok := err.(*js.InterruptedError); ok && r.depth > 0 {
+			panic(err)
+		}
+		return err
+	}
+	if !ran {
+		return cmp.Or(r.stoppedErr(), ErrBudget)
+	}
+	return nil
+}
+
+// decoding runs fn, which decodes a value the bundle gave, in a slice of a sandbox's when none is under way.
+func (r *runtime) decoding(fn func()) {
+	if r.sandbox == nil || r.depth > 0 || !js.Properties().CanInterrupt {
+		fn()
+		return
+	}
+	r.inJS(fn)
+}
+
+// attempt runs fn and returns the exception or interruption it panics with.
+func attempt(fn func()) (err error) {
+	defer func() {
+		switch x := recover().(type) {
+		case nil:
+		case *js.Exception:
+			err = x
+		case *js.InterruptedError:
+			err = x
+		default:
+			panic(x)
+		}
+	}()
+	fn()
+	return nil
 }
 
 // function makes a JS function of fn.

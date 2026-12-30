@@ -11,6 +11,8 @@ Limits and checks are Go's, never JS's, since a bundle holds only the app's code
 
   Each `Plugin.Call` owns its timers, frames and host promises. The moejs adapter wraps `Promise` and `Promise.prototype.then` before hardening so `.then` and `await` reactions capture the registering call's owner (`AsyncContextTracker`) and drain untracked in a Go-managed queue. `within` interrupts slices at the earlier of their budget and `CallTotal` deadline.
 
+  Go reading a bundle's value may run its code too: an accessor, a proxy's trap, a `toString`. Whole operations, such as listing or looking up an export, converting a result or describing an error, take one slice (`runtime.reading`), and any other read outside a slice gets one of its own (`js.SetEntryGuard`). Exports are read live rather than copied at load, because bundles export ES bindings as accessors.
+
   A cut slice fails its call with `ErrBudget`, stops its timers and filters out its queued reactions (`SetPromiseJobFilter`), without panicking into `Catch`. Independent calls' queued reactions stay queued and resume on the next turn (`DrainPromiseJobs`). Regular expressions stop with the slice.
 
   `CallTotal` holds a call, standalone host events and (when `Load` is zero) the entry module to a wall-clock deadline. Its watchdog posts expiration to the engine goroutine; `Plugin.Interrupt` stops the runtime from any goroutine (`markStopped` under `stopMu`, moejs interrupt, then `failCalls` on the engine goroutine).

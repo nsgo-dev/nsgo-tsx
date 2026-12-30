@@ -27,7 +27,7 @@ Pass a `tsx.Sandbox` to `tsx.View` or `tsx.Load` to narrow what a package can re
 | Field | Plugin `limits` key | Default | Scope |
 | --- | --- | --- | --- |
 | `Load` | `load` | `10s` | Entry module execution budget |
-| `Call` | `call` | `2s` | Native JS slice budget (including timers, promises and regexes) |
+| `Call` | `call` | `2s` | Native JS slice budget (including timers, promises, regexes and the accessors the host reads) |
 | `CallTotal` | `call-total` | `0` | Wall-clock deadline per plugin call or view event, including waits |
 | `Harden` | — | `true` | Removes `eval`, blocks `Function` constructors, freezes intrinsics |
 | `Nodes` | `nodes` | `200,000` | Max live elements; exceeding stops the VM with `ERR_NSH_QUOTA_EXCEEDED` |
