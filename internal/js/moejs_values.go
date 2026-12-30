@@ -262,13 +262,15 @@ func (o *Object) ToString() Value {
 }
 
 func (o *Object) String() string {
-	return o.r.must(func() (engine.Value, error) {
+	text := engine.EmptyString()
+	o.r.must(func() (engine.Value, error) {
 		s, err := o.r.realm.ToString(engine.ObjectValue(o.o))
-		if err != nil {
-			return engine.Undefined(), err
+		if err == nil {
+			text = s
 		}
-		return engine.StringValue(s), nil
-	}).AsString().GoString()
+		return engine.Undefined(), err
+	})
+	return text.GoString()
 }
 
 func (o *Object) StrictEquals(v Value) bool {
@@ -439,7 +441,30 @@ type goRef struct{ v any }
 // Export gives the object as Go reads it: a Go value as it is, an array as
 // []any, a function as func(FunctionCall) Value, a promise as *Promise,
 // a date as time.Time, and other objects as map[string]any.
-func (o *Object) Export() any { return o.r.export(o.o, &exporting{seen: map[*engine.Object]any{}}) }
+func (o *Object) Export() (out any) {
+	if _, ref := o.o.Internal().(*goRef); ref || o.r.depth > 0 {
+		return o.r.export(o.o, &exporting{seen: map[*engine.Object]any{}})
+	}
+	switch o.o.Class() {
+	case engine.ClassFunction, engine.ClassPromise:
+		return o.r.export(o.o, nil)
+	}
+	// One call into JS, so what guards it holds the whole object's accessors and traps rather than each.
+	o.r.must(func() (_ engine.Value, err error) {
+		defer func() {
+			if p := recover(); p != nil {
+				thrown, ok := o.r.thrown(p)
+				if !ok {
+					panic(p)
+				}
+				err = thrown
+			}
+		}()
+		out = o.r.export(o.o, &exporting{seen: map[*engine.Object]any{}})
+		return engine.Undefined(), nil
+	})
+	return out
+}
 
 func (o *Object) ExportType() reflect.Type {
 	switch o.o.Class() {
@@ -473,8 +498,10 @@ type exporting struct {
 }
 
 func (r *Runtime) export(o *engine.Object, x *exporting) any {
-	if v, ok := x.seen[o]; ok {
-		return v
+	if x != nil {
+		if v, ok := x.seen[o]; ok {
+			return v
+		}
 	}
 	switch o.Class() {
 	case engine.ClassFunction:
@@ -533,6 +560,10 @@ func (r *Runtime) export(o *engine.Object, x *exporting) any {
 // exportDeep exports a member of what is exported, throwing a RangeError
 // past engine.MaxCallDepth levels, as a call that deep does.
 func (r *Runtime) exportDeep(v engine.Value, x *exporting) any {
+	// Reading plain data runs no code to be cut in.
+	if err := r.realm.CheckInterrupt(); err != nil {
+		panic(r.wrapError(err))
+	}
 	if v.IsObject() {
 		if x.depth >= engine.MaxCallDepth {
 			panic(r.wrapError(r.realm.RangeError("Maximum call stack size exceeded")))

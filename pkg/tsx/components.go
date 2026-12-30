@@ -60,17 +60,19 @@ func (r *runtime) spreadProps(n *node, props js.Value, skip string) {
 	}
 	prev := map[string]js.Value{}
 	r.cx.RenderEffect(func() {
-		for _, k := range o.Keys() {
-			if k == skip {
-				continue
+		r.decoding(func() {
+			for _, k := range o.Keys() {
+				if k == skip {
+					continue
+				}
+				v := o.Get(k)
+				if old, ok := prev[k]; ok && old.StrictEquals(v) {
+					continue
+				}
+				prev[k] = v
+				r.setProp(n, k, v)
 			}
-			v := o.Get(k)
-			if old, ok := prev[k]; ok && old.StrictEquals(v) {
-				continue
-			}
-			prev[k] = v
-			r.setProp(n, k, v)
-		}
+		})
 	})
 }
 

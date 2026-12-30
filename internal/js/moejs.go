@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"weak"
 
@@ -81,6 +82,8 @@ type Runtime struct {
 	mapper    FieldNameMapper
 	tracker   AsyncContextTracker
 	jobFilter func(any) bool
+	// guard runs each outermost call from Go into JS (SetEntryGuard).
+	guard func(run func() error) error
 	// depth counts the calls from Go into JS under way: the outermost one
 	// runs the promise jobs the calls queued as it returns.
 	depth            int
@@ -137,7 +140,14 @@ func New() *Runtime {
 // promise jobs as it returns, with tracking paused through
 // the async context tracker. A Go panic unwinds the JS frames and goes
 // on in the Go code that called JS, which finds the realm usable.
-func (r *Runtime) enter(f func() error) (err error) {
+func (r *Runtime) enter(f func() error) error {
+	if r.guard != nil && r.depth == 0 {
+		return r.guard(func() error { return r.run(f) })
+	}
+	return r.run(f)
+}
+
+func (r *Runtime) run(f func() error) (err error) {
 	realm := r.realm
 	saved := realm.CallState()
 	outer := r.depth == 0
@@ -382,6 +392,9 @@ func uncap(s string) string {
 // UncapFieldNameMapper lowercases the first letter of Go fields and methods.
 func UncapFieldNameMapper() FieldNameMapper { return uncapMapper{} }
 
+// SetEntryGuard has guard run each outermost call from Go into JS, a script's or a function's as well as a read of an object, which may run an accessor or a proxy's trap. guard calls run at most once and returns its error, or what the caller gets in its place.
+func SetEntryGuard(r *Runtime, guard func(run func() error) error) { r.guard = guard }
+
 func (r *Runtime) SetFieldNameMapper(mapper FieldNameMapper) { r.mapper = mapper }
 func (r *Runtime) SetTimeSource(now func() time.Time)        { r.realm.SetNow(now) }
 
@@ -523,8 +536,10 @@ func (r *Runtime) sourcePosition(frame []string) (file string, line, column int)
 // Exception is what JS threw, with its stack read through the scripts'
 // source maps.
 type Exception struct {
-	r   *Runtime
-	err *engine.Exception
+	r    *Runtime
+	err  *engine.Exception
+	once sync.Once
+	text string
 }
 
 func (e *Exception) Value() Value { return e.r.wrap(e.err.Value) }
@@ -533,7 +548,24 @@ func (e *Exception) Error() string {
 	if s := e.stack(); s != "" {
 		return s
 	}
-	return e.Value().String()
+	// Once, as writing an object as text may run its code.
+	e.once.Do(func() { e.text = e.r.describe(e.err.Value) })
+	return e.text
+}
+
+// describe is v as text, or its class when its code fails to give one, so that telling of an error never fails.
+func (r *Runtime) describe(v engine.Value) string {
+	if !v.IsObject() {
+		return r.wrap(v).String()
+	}
+	text := engine.EmptyString()
+	if err := r.enter(func() (err error) {
+		text, err = r.realm.ToString(v)
+		return err
+	}); err != nil || text == nil {
+		return "[object " + r.object(v.AsObject()).ClassName() + "]"
+	}
+	return text.GoString()
 }
 
 func (e *Exception) stack() string {

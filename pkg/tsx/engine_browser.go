@@ -22,6 +22,9 @@ func (r *runtime) attachEngine() {
 	r.cx.Cleanup(r.vm.Close)
 }
 
+// guardEntries has nothing to do on the page's engine, which nothing interrupts.
+func (r *runtime) guardEntries() {}
+
 // attachAsyncTiming instruments Promise.prototype.then in the browser realm so
 // promise reactions and queueMicrotask callbacks are attributed to this
 // runtime's JSTime and EngineTime.

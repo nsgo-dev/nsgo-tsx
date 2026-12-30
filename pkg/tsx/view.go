@@ -191,10 +191,7 @@ func Load(cx *core.Scope, p *nsgopkg.Package, s Sandbox) (plugin *Plugin, err er
 	if err != nil {
 		return nil, err
 	}
-	plugin = &Plugin{r: r, cx: inner}
-	if r.isolated == nil {
-		plugin.exports, _ = r.vm.Get(exportsGlobal).(*js.Object)
-	}
+	plugin = &Plugin{r: r, cx: inner, exports: r.exports}
 	r.onStop = s.OnStop
 	return plugin, nil
 }
@@ -203,7 +200,7 @@ func Load(cx *core.Scope, p *nsgopkg.Package, s Sandbox) (plugin *Plugin, err er
 // (bundler.Compile).
 const exportsGlobal = "__nsgo_exports"
 
-// Exports are the names of the functions the plugin exports.
+// Exports are the names of the functions the plugin exports. Reading them may run the plugin's code, which Limits.Call holds as a call: past it they are those read by then, and Sandbox.OnError gets ErrBudget. On native targets a stopped plugin has none. Call it on the engine's goroutine.
 func (p *Plugin) Exports() []string {
 	return slices.DeleteFunc(p.exportNames(), func(name string) bool { return name == activateExport })
 }
@@ -215,11 +212,24 @@ func (p *Plugin) exportNames() []string {
 	if p.exports == nil {
 		return nil
 	}
+	r := p.r
 	var out []string
-	for _, k := range p.exports.Keys() {
-		if isFunction(p.exports.Get(k)) {
-			out = append(out, k)
+	err := r.reading(func() {
+		for _, k := range p.exports.Keys() {
+			var v js.Value
+			if err := attempt(func() { v = p.exports.Get(k) }); err != nil {
+				if _, cut := err.(*js.InterruptedError); cut {
+					panic(err)
+				}
+				continue // an accessor that throws gives no function
+			}
+			if isFunction(v) {
+				out = append(out, k)
+			}
 		}
+	})
+	if err != nil && r.stoppedErr() == nil && r.onError != nil && r.depth == 0 {
+		r.onError(r.failure(err))
 	}
 	return out
 }
@@ -249,15 +259,6 @@ func (p *Plugin) startCall(name string, args []any, done func(result any, err er
 		done(nil, cmp.Or(err, ErrPluginClosed))
 		return nil
 	}
-	var v js.Value
-	if p.exports != nil {
-		v = p.exports.Get(name)
-	}
-	fn, ok := js.AssertFunction(v)
-	if !ok {
-		done(nil, fmt.Errorf("%w: %q", ErrNoExport, name))
-		return nil
-	}
 	if r.calls == nil {
 		r.calls = map[*deadline]struct{}{}
 	}
@@ -269,11 +270,11 @@ func (p *Plugin) startCall(name string, args []any, done func(result any, err er
 	if !r.deadlines && r.onError == nil && (!js.Properties().CanInterrupt || r.limits.Call <= 0) {
 		owner = nil
 	}
-	p.cx.Run(func() { r.under(owner, func() { p.call(fn, args, dl) }) })
+	p.cx.Run(func() { r.under(owner, func() { p.call(name, args, dl) }) })
 	return dl
 }
 
-func (p *Plugin) call(fn js.Callable, args []any, dl *deadline) {
+func (p *Plugin) call(name string, args []any, dl *deadline) {
 	r := p.r
 	defer func() {
 		if x := recover(); x != nil {
@@ -292,36 +293,77 @@ func (p *Plugin) call(fn js.Callable, args []any, dl *deadline) {
 			}
 		}
 	}()
-	in := make([]js.Value, len(args))
-	for i, a := range args {
-		in[i] = r.vm.ToValue(a)
+	var v js.Value
+	exported := false
+	// settled handles what reading returned, reporting whether the call is over.
+	settled := func(err error) bool {
+		if err := r.stoppedErr(); err != nil {
+			panic(err)
+		}
+		if err != nil && !dl.expired {
+			panic(r.failure(err))
+		}
+		return dl.expired
 	}
-	v, err, _ := r.invoke(fn, js.Undefined(), in...)
-	if err := r.stoppedErr(); err != nil {
-		panic(err)
-	}
-	if dl.expired {
+	if settled(r.reading(func() {
+		if p.exports == nil {
+			return
+		}
+		var fn js.Callable
+		if fn, exported = js.AssertFunction(p.exports.Get(name)); !exported {
+			return
+		}
+		in := make([]js.Value, len(args))
+		for i, a := range args {
+			in[i] = r.vm.ToValue(a)
+		}
+		var err error
+		if v, err = fn(js.Undefined(), in...); err != nil {
+			panic(err)
+		}
+	})) {
 		return
 	}
-	if err != nil {
-		panic(r.failure(err))
+	if !exported {
+		r.finish(dl, nil, fmt.Errorf("%w: %q", ErrNoExport, name))
+		return
 	}
-	if _, ok := v.Export().(*js.Promise); !ok {
+	o, ok := v.(*js.Object)
+	if !ok {
 		r.finish(dl, exportJSON(v), nil)
 		return
 	}
-	then, _ := js.AssertFunction(v.(*js.Object).Get("then"))
-	onResolve := r.function(func(call js.FunctionCall) js.Value {
-		r.finish(dl, exportJSON(arg(call, 0)), nil)
-		return js.Undefined()
-	})
-	onReject := r.function(func(call js.FunctionCall) js.Value {
-		r.finish(dl, nil, r.rejection(arg(call, 0)))
-		return js.Undefined()
-	})
-	if _, err, _ := r.invoke(then, v, onResolve, onReject); err != nil {
-		panic(r.failure(err))
+	var result any
+	promised := false
+	if settled(r.reading(func() {
+		result = o.Export()
+		if _, promised = result.(*js.Promise); !promised {
+			return
+		}
+		then, ok := js.AssertFunction(o.Get("then"))
+		if !ok {
+			panic(r.vm.NewTypeError("nsgo: a promise's then is not a function"))
+		}
+		onResolve := r.function(func(call js.FunctionCall) js.Value {
+			var value any
+			err := r.reading(func() { value = exportJSON(arg(call, 0)) })
+			if ex, ok := err.(*js.Exception); ok {
+				err = r.rejection(ex.Value())
+			}
+			r.finish(dl, value, err)
+			return js.Undefined()
+		})
+		onReject := r.function(func(call js.FunctionCall) js.Value {
+			r.finish(dl, nil, r.rejection(arg(call, 0)))
+			return js.Undefined()
+		})
+		if _, err := then(o, onResolve, onReject); err != nil {
+			panic(err)
+		}
+	})) || promised {
+		return
 	}
+	r.finish(dl, result, nil)
 }
 
 // Interrupt stops the plugin for err, ErrInterrupted when nil, from any goroutine: the JS running is cut and none runs after, its waiting timers and promise continuations are dropped, and the calls under way and every Call after fail with err.
@@ -390,18 +432,24 @@ func (p *Plugin) dispose() {
 // ErrPluginClosed is the stop reason when a plugin closes normally.
 var ErrPluginClosed = errors.New("tsx: the plugin was closed")
 
-// rejection is what JS threw as a Go error: its message, with its code.
+// rejection is what JS threw as a Go error: its message, with its code, or what reading them failed with.
 func (r *runtime) rejection(v js.Value) error {
 	o, ok := v.(*js.Object)
 	if !ok {
 		return fmt.Errorf("%v", exportJSON(v))
 	}
-	msg := o.Get("message")
-	if !defined(msg) {
-		return fmt.Errorf("%v", v.String())
+	var out error
+	if err := r.reading(func() {
+		msg := o.Get("message")
+		if !defined(msg) {
+			out = errors.New(o.String())
+		} else if code := o.Get("code"); defined(code) {
+			out = &core.Error{Code: code.String(), Message: msg.String()}
+		} else {
+			out = errors.New(msg.String())
+		}
+	}); err != nil {
+		return r.failure(err)
 	}
-	if code := o.Get("code"); defined(code) {
-		return &core.Error{Code: code.String(), Message: msg.String()}
-	}
-	return errors.New(msg.String())
+	return out
 }
