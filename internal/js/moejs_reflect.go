@@ -4,6 +4,7 @@ package js
 
 import (
 	"fmt"
+	"math"
 	"reflect"
 	"time"
 
@@ -253,6 +254,12 @@ func (r *Runtime) callReflect(fn reflect.Value, this engine.Value, args []engine
 		out := fn.Call([]reflect.Value{reflect.ValueOf(FunctionCall{This: r.wrap(this), Arguments: r.wrapAll(args)})})
 		return r.results(out)
 	}
+	return r.results(fn.Call(r.arguments(ft, args)))
+}
+
+// arguments converts JS's args to ft's parameters, as one conversion.
+func (r *Runtime) arguments(ft reflect.Type, args []engine.Value) []reflect.Value {
+	defer r.Converting()()
 	n := ft.NumIn()
 	in := make([]reflect.Value, 0, max(n, len(args)))
 	for i := range n {
@@ -278,7 +285,7 @@ func (r *Runtime) callReflect(fn reflect.Value, this engine.Value, args []engine
 		}
 		in = append(in, x)
 	}
-	return r.results(fn.Call(in))
+	return in
 }
 
 func (r *Runtime) results(out []reflect.Value) engine.Value {
@@ -310,6 +317,8 @@ func (r *Runtime) exportAs(v Value, t reflect.Type) (reflect.Value, error) {
 	if v == nil {
 		v = Undefined()
 	}
+	defer r.Converting()()
+	r.checkInterrupt()
 	switch t {
 	case valueType:
 		return reflect.ValueOf(&v).Elem(), nil
@@ -333,13 +342,11 @@ func (r *Runtime) exportAs(v Value, t reflect.Type) (reflect.Value, error) {
 	if IsUndefined(v) || IsNull(v) {
 		return reflect.Zero(t), nil
 	}
-	if e := v.Export(); e != nil {
-		if ev := reflect.ValueOf(e); ev.Type().AssignableTo(t) {
-			if _, plain := e.(map[string]any); !plain || t == stringMapType || t.Kind() == reflect.Interface {
-				out := reflect.New(t).Elem()
-				out.Set(ev)
-				return out, nil
-			}
+	if et := v.ExportType(); et != nil && et.AssignableTo(t) && (et != stringMapType || t == stringMapType || t.Kind() == reflect.Interface) {
+		if e := v.Export(); e != nil {
+			out := reflect.New(t).Elem()
+			out.Set(reflect.ValueOf(e))
+			return out, nil
 		}
 	}
 	out := reflect.New(t).Elem()
@@ -353,21 +360,35 @@ func (r *Runtime) exportAs(v Value, t reflect.Type) (reflect.Value, error) {
 	case reflect.Float32, reflect.Float64:
 		out.SetFloat(v.ToFloat())
 	case reflect.String:
-		out.SetString(v.String())
+		s := v.String()
+		r.Charge(int64(len(s)))
+		out.SetString(s)
 	case reflect.Slice:
 		o, ok := v.(*Object)
 		if !ok {
 			return out, fmt.Errorf("cannot convert %s to %v", v, t)
 		}
-		n := int(o.Get("length").ToInteger())
-		s := reflect.MakeSlice(t, n, n)
+		size, n := int64(t.Elem().Size()), 0
+		array := o.o.Class() == engine.ClassArray
+		if array {
+			n = o.Length()
+			size = max(size-jsValueSize, 0) // Length counted the rest
+		} else if l := o.Get("length"); l != nil {
+			// An array-like's length is only what it says, so the slice grows as its elements are read.
+			n = int(min(max(l.ToInteger(), 0), math.MaxUint32))
+		}
+		s := reflect.MakeSlice(t, 0, min(n, 1024))
 		for i := range n {
 			item := o.lookup(engine.IndexKey(uint32(i)))
+			if item == nil && !array {
+				r.refuse(r.conv.skip(1))
+			}
+			r.Charge(size)
 			x, err := r.exportAs(item, t.Elem())
 			if err != nil {
 				return out, err
 			}
-			s.Index(i).Set(x)
+			s = reflect.Append(s, x)
 		}
 		out.Set(s)
 	case reflect.Map:

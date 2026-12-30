@@ -444,6 +444,7 @@ func callIn(fn reflect.Value, in []reflect.Value) []reflect.Value {
 
 // goArgs converts JS's arguments to ft's parameters from the first'th.
 func (r *runtime) goArgs(ft reflect.Type, first int, args []js.Value) []reflect.Value {
+	defer r.vm.Converting()()
 	in := make([]reflect.Value, ft.NumIn())
 	if first < len(in) && ft.In(first) == scopeType {
 		// A leading scope is the app's, as a component's is its own.

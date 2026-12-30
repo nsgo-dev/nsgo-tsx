@@ -24,6 +24,8 @@ type runtimeAPI interface {
 	ToValue(any) Value
 	ToObject(Value) *Object
 	ExportTo(Value, any) error
+	Converting() (end func())
+	Charge(bytes int64)
 	SetFieldNameMapper(FieldNameMapper)
 	SetTimeSource(func() time.Time)
 	SetAsyncContextTracker(AsyncContextTracker)

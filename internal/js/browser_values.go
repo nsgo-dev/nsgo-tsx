@@ -220,6 +220,53 @@ func (o *Object) Get(name string) Value { return o.get(name) }
 // Index returns element i of an array.
 func (o *Object) Index(i int) Value { return o.get(i) }
 
+// Length is an array's length, throwing a RangeError when it lacks too many of its elements.
+func (o *Object) Length() int {
+	defer o.r.Converting()()
+	n := 0
+	if l := o.get("length"); l != nil {
+		n = int(min(max(l.ToInteger(), 0), math.MaxUint32))
+	}
+	// A few missing elements take less than counting them.
+	if n > 64 {
+		held, err := o.r.try(func() sjs.Value { return o.r.h.held.Invoke(o.v) })
+		if err != nil {
+			panic(err)
+		}
+		o.r.refuse(o.r.conv.skip(max(n-held.Int(), 0)))
+	}
+	return n
+}
+
+// Items are an array's elements, nil for one that neither the array nor its prototypes have.
+func (o *Object) Items() []Value {
+	defer o.r.Converting()()
+	out := make([]Value, o.Length())
+	for i := range out {
+		out[i] = o.get(i)
+	}
+	return out
+}
+
+// Converting has what is converted until end count as one conversion.
+func (r *Runtime) Converting() (end func()) {
+	r.conv.begin(0)
+	return r.conv.end
+}
+
+// Charge does nothing, as the page's engine has no memory limit.
+func (r *Runtime) Charge(int64) {}
+
+func (r *Runtime) refuse(why string) {
+	if why != "" {
+		thrown, err := r.try(func() sjs.Value { return r.h.rangeError.Invoke(why) })
+		if err != nil {
+			panic(err)
+		}
+		panic(&Exception{val: r.wrap(thrown), stack: r.mapStack(thrown.Get("stack").String())})
+	}
+}
+
 func (o *Object) get(key any) Value {
 	v, err := o.r.try(func() sjs.Value { return o.r.h.get.Invoke(o.v, key) })
 	if err != nil {
@@ -308,7 +355,10 @@ func (o *Object) ClassName() string { return o.r.h.className.Invoke(o.v).String(
 // Export gives the object as the native engine does: a Go value as it is, an array as
 // []any, a function as func(FunctionCall) Value, a promise as *Promise,
 // a date as time.Time, and other objects as map[string]any.
-func (o *Object) Export() any { return o.r.export(o, 0) }
+func (o *Object) Export() any {
+	defer o.r.Converting()()
+	return o.r.export(o, 0)
+}
 
 func (o *Object) ExportType() reflect.Type {
 	if o.isFunction() {
@@ -347,10 +397,10 @@ func (r *Runtime) export(o *Object, depth int) any {
 	}
 	switch r.h.kind.Invoke(o.v).Int() {
 	case 2:
-		n := o.v.Length()
+		n := o.Length()
 		out := make([]any, n)
 		for i := range n {
-			out[i] = r.exportDeep(r.wrap(o.v.Index(i)), depth)
+			out[i] = r.exportDeep(o.get(i), depth)
 		}
 		return out
 	case 3:

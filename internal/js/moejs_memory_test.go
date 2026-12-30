@@ -81,3 +81,30 @@ func TestSetMemoryLimitBuiltinGuards(t *testing.T) {
 		}
 	})
 }
+
+func TestConvertingHoldsToTheMemoryLimit(t *testing.T) {
+	for _, test := range []struct{ name, source, want string }{
+		{"dense", `globalThis.value = Array.from({ length: 1 << 18 }, (_, i) => i)`, "converted"},
+		{"one array held many times", `const a = Array.from({ length: 1 << 18 }, (_, i) => i); globalThis.value = Array(64).fill(a)`, "converted"},
+		{"one text held many times", `const s = "x".repeat(1 << 20); globalThis.value = Array(1000).fill(s)`, "converted"},
+		{"arrays that lack a few", `globalThis.value = Array.from({ length: 32 }, () => { const a = []; a.length = 1 << 14; return a; })`, "converted"},
+		{"objects made as they are read", `globalThis.value = Object.defineProperty({}, "list", { enumerable: true, get() {
+			return Array.from({ length: 64 }, () => ({ get inner() { return Array.from({ length: 1 << 17 }, (_, i) => i); } })); } })`, "RangeError"},
+		{"texts made as they are read", `globalThis.value = Array.from({ length: 64 }, (_, i) => ({ get text() { return String(i).repeat(1 << 19); } }))`, "RangeError"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			r := New()
+			SetMemoryLimit(r, 16<<20, func() error { return errors.New("memory quota exceeded") })
+			run(t, r, test.source)
+			allocates(t, 400<<20, func() {
+				if got := caught(t, r, func(v Value) { v.Export() }); got != test.want {
+					t.Errorf("got %s, want %s", got, test.want)
+				}
+			})
+			// What one conversion counted is not held against the next.
+			if got := caught(t, r, func(Value) { run(t, r, `[1, 2, 3]`).Export() }); got != "converted" {
+				t.Errorf("the next conversion: %s", got)
+			}
+		})
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unsafe"
 
 	"github.com/nsgo-dev/nsgo-tsx/internal/js"
 	"github.com/nsgo-dev/nsgo-tsx/pkg/websrc"
@@ -426,6 +427,9 @@ func (n *node) classes() string {
 	return strings.TrimSpace(s.class + " " + s.classList)
 }
 
+// textSize is about what a text's node takes beside the text.
+const textSize = 192
+
 // An item is what a child resolves to: a node, or text.
 type item struct {
 	node *node
@@ -533,10 +537,12 @@ func (r *runtime) resolve(value js.Value, out []item, depth int) []item {
 	if depth > maxDepth {
 		panic(r.vm.NewTypeError("nsgo: children nested too deeply"))
 	}
+	defer r.vm.Converting()()
 	if value == nil || js.IsUndefined(value) || js.IsNull(value) {
 		return out
 	}
 	if n := r.nodeOf(value); n != nil {
+		r.vm.Charge(int64(unsafe.Sizeof(item{})))
 		return append(out, item{node: n})
 	}
 	if o, ok := value.(*js.Object); ok {
@@ -555,7 +561,9 @@ func (r *runtime) resolve(value js.Value, out []item, depth int) []item {
 	if value.ExportType().Kind() == reflect.Bool {
 		return out
 	}
-	return append(out, item{text: value.String()})
+	text := value.String()
+	r.vm.Charge(textSize + int64(len(text)))
+	return append(out, item{text: text})
 }
 
 // materialize turns items into nodes: text becomes new raw text nodes,
@@ -587,6 +595,7 @@ func (r *runtime) isDynamic(value js.Value, depth int) bool {
 	if isFunction(value) {
 		return true
 	}
+	defer r.vm.Converting()()
 	if depth > maxDepth || !r.isArray(value) {
 		return false
 	}
@@ -603,7 +612,6 @@ func (r *runtime) isArray(v js.Value) bool {
 	return ok && o.ClassName() == "Array"
 }
 
-// arrayItems returns the values of an array, none for other values.
 // item is item i of array v, nil past its end or when v is no array.
 func (r *runtime) item(v js.Value, i int) js.Value {
 	if !r.isArray(v) || i < 0 {
@@ -616,17 +624,12 @@ func (r *runtime) item(v js.Value, i int) js.Value {
 	return o.Get(strconv.Itoa(i))
 }
 
+// arrayItems returns the values of an array, none for other values.
 func (r *runtime) arrayItems(v js.Value) []js.Value {
 	if !r.isArray(v) {
 		return nil
 	}
-	o := v.(*js.Object)
-	n := int(o.Get("length").ToInteger())
-	out := make([]js.Value, n)
-	for i := range out {
-		out[i] = o.Get(strconv.Itoa(i))
-	}
-	return out
+	return v.(*js.Object).Items()
 }
 
 // reconcile is Solid's reconcileArrays: it changes p's children from a to

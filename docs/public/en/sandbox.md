@@ -43,7 +43,7 @@ Pass a `tsx.Sandbox` to `tsx.View` or `tsx.Load` to narrow what a package can re
 On native targets (the web uses the browser's own limits):
 
 - **Stack and JSON depth.** JS and nested native calls cap at **4,096** frames; `JSON.stringify` / `JSON.parse` cap at **10,000** levels. Exceeding either throws a catchable `RangeError`.
-- **Memory quota.** Exceeding `Limits.Memory` measures reachable memory and stops the VM with `ERR_NSH_QUOTA_EXCEEDED` (`resource: "memory"`). High-allocation built-ins check size against the remaining budget.
+- **Memory quota.** Exceeding `Limits.Memory` measures reachable memory and stops the VM with `ERR_NSH_QUOTA_EXCEEDED` (`resource: "memory"`). High-allocation built-ins check size against the remaining budget. A value too large for the host to take, or an array whose `length` is far past the elements it has, fails with a `RangeError` instead.
 - **Isolated call budgets.** Each promise reaction runs under the `Plugin.Call` that registered it. When `Limits.Call` cuts a slice, only that call fails with `tsx.ErrBudget` while independent calls keep running.
 - **Wall-clock deadline.** `Limits.CallTotal` bounds a call or view event including waits and follow-up timers. Use `Plugin.CallWithBudget` and call `budget.Extend(duration)` inside `Scope.Post` to grant more time to one waiting call.
 

@@ -303,6 +303,7 @@ func (r *Runtime) exportAs(v Value, t reflect.Type) (reflect.Value, error) {
 	if v == nil {
 		v = undefinedValue{}
 	}
+	defer r.Converting()()
 	switch t {
 	case valueType:
 		return reflect.ValueOf(&v).Elem(), nil
@@ -326,6 +327,7 @@ func (r *Runtime) exportAs(v Value, t reflect.Type) (reflect.Value, error) {
 	if IsUndefined(v) || IsNull(v) {
 		return reflect.Zero(t), nil
 	}
+	conv := r.conv
 	if e := v.Export(); e != nil {
 		if ev := reflect.ValueOf(e); ev.Type().AssignableTo(t) {
 			if _, plain := e.(map[string]any); !plain || t == stringMapType || t.Kind() == reflect.Interface {
@@ -335,6 +337,7 @@ func (r *Runtime) exportAs(v Value, t reflect.Type) (reflect.Value, error) {
 			}
 		}
 	}
+	r.conv = conv // Not kept, so not counted.
 	out := reflect.New(t).Elem()
 	switch t.Kind() {
 	case reflect.Bool:
@@ -352,15 +355,16 @@ func (r *Runtime) exportAs(v Value, t reflect.Type) (reflect.Value, error) {
 		if !ok {
 			return out, fmt.Errorf("cannot convert %s to %v", v, t)
 		}
-		n := int(o.Get("length").ToInteger())
-		s := reflect.MakeSlice(t, n, n)
+		// Length refuses an array, or what is like one, that lacks too many of its elements.
+		n := o.Length()
+		s := reflect.MakeSlice(t, 0, min(n, 1024))
 		for i := range n {
-			item := r.wrap(o.v.Index(i))
+			item := o.get(i)
 			x, err := r.exportAs(item, t.Elem())
 			if err != nil {
 				return out, err
 			}
-			s.Index(i).Set(x)
+			s = reflect.Append(s, x)
 		}
 		out.Set(s)
 	case reflect.Map:

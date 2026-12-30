@@ -407,7 +407,7 @@ func (r *runtime) listRows(p *props) listRows {
 			return listItems{}
 		}
 		o := v.(*js.Object)
-		return listItems{array: o, count: max(int(o.Get("length").ToInteger()), 0), read: map[int]js.Value{}}
+		return listItems{array: o, count: o.Length(), read: map[int]js.Value{}}
 	}, nil)
 	count := func() int { return items.Get().count }
 	// itemAt is row i's item, and false for a row past the count, or past the array's end where it shrank in place, which has no item: a list shrinks by a new array, and one shrunk in place shows only the items it had read.

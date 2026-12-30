@@ -156,6 +156,7 @@ type Runtime struct {
 	// maps are the source maps of the scripts run, by name, which the
 	// stacks of exceptions are read through, as the native engine reads them.
 	maps map[string]*sourcemap.Consumer
+	conv conversion
 
 	dispatch, release    sjs.Func
 	turnEnter, turnLeave sjs.Func
@@ -170,7 +171,8 @@ type helpers struct {
 	defineData, defineAccessor, goObject, goID       sjs.Value
 	newPromise, track, run, kind, str, num           sjs.Value
 	trackPromiseReactions, clearPromiseReactionHooks sjs.Value
-	className, keys, array, typeError, error         sjs.Value
+	className, keys, held, array, error              sjs.Value
+	typeError, rangeError                            sjs.Value
 	toObject, setProto, getProto, set, json, desc    sjs.Value
 	bytes, buffer, date, dateValue                   sjs.Value
 }
@@ -234,7 +236,7 @@ func New() *Runtime {
 		defineData: g("defineData"), defineAccessor: g("defineAccessor"), goObject: g("goObject"), goID: g("goID"),
 		newPromise: g("newPromise"), track: g("track"), run: g("run"), kind: g("kind"), str: g("str"), num: g("num"),
 		trackPromiseReactions: g("trackPromiseReactions"), clearPromiseReactionHooks: g("clearPromiseReactionHooks"),
-		className: g("className"), keys: g("keys"), array: g("array"), typeError: g("typeError"), error: g("error"),
+		className: g("className"), keys: g("keys"), held: g("held"), array: g("array"), typeError: g("typeError"), rangeError: g("rangeError"), error: g("error"),
 		toObject: g("toObject"), setProto: g("setProto"), getProto: g("getProto"), set: g("set"), json: g("json"), desc: g("desc"),
 		bytes: g("bytes"), buffer: g("buffer"), date: g("date"), dateValue: g("dateValue"),
 	}
@@ -744,6 +746,9 @@ func AssertFunction(v Value) (Callable, bool) {
 	r := o.r
 	return func(this Value, args ...Value) (Value, error) {
 		in := append([]any{o.v, jsOf(this)}, jsAll(args)...)
+		// What the function has converted is no part of what calls it.
+		defer func(conv conversion) { r.conv = conv }(r.conv)
+		r.conv = conversion{}
 		res, err := r.try(func() sjs.Value { return r.h.call.Invoke(in...) })
 		if err != nil {
 			return nil, err

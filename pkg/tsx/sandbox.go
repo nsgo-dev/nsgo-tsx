@@ -41,7 +41,7 @@ type Limits struct {
 	// hold (Sandbox.Storage). Zero leaves no partition quota; use
 	// Sandbox.DisableStorage to deny the nsgo Storage module instead.
 	Storage int
-	// Memory limits what the bundle's JavaScript keeps on native targets, beyond what the runtime keeps as it starts: moejs counts what it allocates and, past the limit, measures what is still reachable, from the realm and from what Go holds of it, and stops the bundle with ERR_NSH_QUOTA_EXCEEDED once that does not fit. High-allocation built-ins (such as ArrayBuffer, typed arrays, Array, flat, flatMap, concat, join, slice, splice, Array.from, repeat and padStart/padEnd) are guarded against the remaining budget so exceeding it stops the VM immediately rather than exhausting memory/time or throwing a catchable RangeError. It does not apply in the browser. Zero leaves it unlimited; DefaultLimits holds 64 MiB.
+	// Memory limits what the bundle's JavaScript keeps on native targets, beyond what the runtime keeps as it starts: moejs counts what it allocates and, past the limit, measures what is still reachable, from the realm and from what Go holds of it, and stops the bundle with ERR_NSH_QUOTA_EXCEEDED once that does not fit. High-allocation built-ins (such as ArrayBuffer, typed arrays, Array, flat, flatMap, concat, join, slice, splice, Array.from, repeat and padStart/padEnd) are guarded against the remaining budget so exceeding it stops the VM immediately rather than exhausting memory/time or throwing a catchable RangeError. What the host converts of one value is held to it too, throwing a RangeError past it, and so are the rows a list or table counts. Only those rows are held to it in the browser. Zero leaves it unlimited; DefaultLimits holds 64 MiB.
 	Memory int
 }
 
