@@ -10,7 +10,7 @@ import (
 
 func TestBaseControlsFollowInvalidFromTSX(t *testing.T) {
 	app := run(t, `import { mount, signal, View, Text } from "nsgo";
-import { Button, Checkbox, Switch, Radio, RadioGroup, Toggle, ToggleGroup, Link, Tab, Tabs, Slider, NumberInput, OtpInput, Select, Combobox, TimeField, DatePicker, Calendar, ColorPicker, ColorArea, ColorSlider, ColorField, ColorEyeDropper, List, Tree } from "nsgo/base";
+import { Button, Checkbox, Switch, Radio, RadioGroup, Toggle, ToggleGroup, Link, Tab, Tabs, Slider, NumberInput, OtpInput, ShortcutInput, Select, Combobox, TimeField, DatePicker, Calendar, ColorPicker, ColorArea, ColorSlider, ColorField, ColorEyeDropper, List, Tree } from "nsgo/base";
 function App() {
     const bad = signal(false);
     return <View>
@@ -28,6 +28,7 @@ function App() {
         <Slider testID="Slider" invalid={bad()} class="aria-invalid:bg-[#ff0000]" style={{ width: 160, height: 40 }} />
         <NumberInput testID="NumberInput" invalid={bad()} class="aria-invalid:bg-[#ff0000]" style={{ width: 160, height: 40 }} />
         <OtpInput testID="OtpInput" invalid={bad()} class="aria-invalid:bg-[#ff0000]" style={{ width: 160, height: 40 }} length={4} />
+        <ShortcutInput testID="ShortcutInput" invalid={bad()} class="aria-invalid:bg-[#ff0000]" style={{ width: 160, height: 40 }} />
         <Select testID="Select" invalid={bad()} class="aria-invalid:bg-[#ff0000]" style={{ width: 160, height: 40 }} items={[]} />
         <Combobox testID="Combobox" invalid={bad()} class="aria-invalid:bg-[#ff0000]" style={{ width: 160, height: 40 }} items={[]} />
         <TimeField testID="TimeField" invalid={bad()} class="aria-invalid:bg-[#ff0000]" style={{ width: 160, height: 40 }} />
@@ -43,7 +44,7 @@ function App() {
     </View>;
 }
 mount(App);`)
-	names := strings.Fields("Button Checkbox Switch Radio RadioGroup Toggle ToggleGroup Link Tab Tabs Slider NumberInput OtpInput Select Combobox TimeField DatePicker Calendar ColorPicker ColorArea ColorSlider ColorField ColorEyeDropper List Tree")
+	names := strings.Fields("Button Checkbox Switch Radio RadioGroup Toggle ToggleGroup Link Tab Tabs Slider NumberInput OtpInput ShortcutInput Select Combobox TimeField DatePicker Calendar ColorPicker ColorArea ColorSlider ColorField ColorEyeDropper List Tree")
 	for _, invalid := range []bool{false, true, false} {
 		if invalid || app.FindMounted("id:Button").Props.Invalid {
 			if invalid {

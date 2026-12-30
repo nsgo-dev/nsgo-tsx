@@ -94,9 +94,9 @@ func createRichEditor(o RichEditorOptions) (*Editor, error) {
 		}
 		list = append(list, made...)
 	}
-	plugins := make([]*richeditor.Plugin, len(o.Plugins))
+	var plugins []*richeditor.Plugin
 	for i, p := range o.Plugins {
-		plugins[i] = p.plugin(e, fmt.Sprintf("plugin%d", i))
+		plugins = append(plugins, p.plugins(e, fmt.Sprintf("plugin%d", i))...)
 	}
 	c := richeditor.SessionConfig{Extensions: list, Plugins: plugins, Markdown: o.Markdown, HTML: o.HTML, ReadOnly: o.Editable != nil && !*o.Editable}
 	if o.JSON != nil {

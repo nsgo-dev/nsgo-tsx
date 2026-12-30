@@ -67,9 +67,13 @@ func newEachDocWithLimit(t *testing.T, source string, nodes int) *eachDoc {
 		if _, err := r.vm.RunString(source + "\ncapture({ items, out, built, rowsBuilt: () => built, states, on });"); err != nil {
 			t.Fatalf("each app: %v", err)
 		}
-		d.parent = r.newElement("view")
-		r.insertValue(d.parent, d.extras.Get("out"), nil)
 		return core.View{}
+	})
+	// Attach after Start's initial commit so core does not disable placeholders
+	// on this detached, unstyled parent view.
+	d.r.cx.Run(func() {
+		d.parent = d.r.newElement("view")
+		d.r.insertValue(d.parent, d.extras.Get("out"), nil)
 	})
 	return d
 }

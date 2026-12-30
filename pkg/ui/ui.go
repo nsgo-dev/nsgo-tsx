@@ -210,7 +210,7 @@ func init() {
 	}, options(tsx.Omit("Parse", "Ref"), tsx.Event("OnQueryChange", "query"))...)
 	tsx.Register(module, map[string]core.Node{"Slider": ui.Slider{}},
 		options(tsx.Omit("Ref"), tsx.Default("Max", float64(100)))...)
-	tsx.Register(module, map[string]core.Node{"Calendar": ui.Calendar{}, "TimeField": ui.TimeField{}},
+	tsx.Register(module, map[string]core.Node{"Calendar": ui.Calendar{}, "ShortcutInput": ui.ShortcutInput{}, "TimeField": ui.TimeField{}},
 		options(tsx.Event("OnChange", "value"))...)
 	tsx.Register(module, map[string]core.Node{"DatePicker": ui.DatePicker{}}, options(tsx.Event("OnChange", "value"), openReason)...)
 	tsx.Register(module, map[string]core.Node{"ColorPicker": ui.ColorPicker{}},
