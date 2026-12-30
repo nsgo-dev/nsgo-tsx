@@ -51,20 +51,28 @@ Pure-TSX over-the-air updates build on signed packages and `nsgopkg.SignDocument
 
 An extension is a package that adds to an app instead of being one. The app offers it an API object and it never imports the app's TSX, so each ships on its own schedule (`nsgopkg.Extension`, `tsx.ExtensionHost`, `ota.Extensions`).
 
-- **Kind.** The header's `extension` names the host app's ID, the `MAJOR.MINOR` of the API it was built for and, optionally, its own feed, and stands in `critical`, so a runtime older than extensions refuses the package rather than running it as an app. `tsx.View`, `tsx.Load` and an app's own `ota.Client` refuse it too, unless they are given the host it names.
-- **Fit.** `nsgopkg.ExtensionHost.Check` wants the same host and major, no newer minor, and capabilities within the host's grant; `Capabilities.Missing` errs towards refusing where it cannot tell that a narrower rule lies within a wider one. The signed manifest carries the same field, so an update that does not fit is refused before its download.
-- **A runtime of its own.** Each extension runs in the sandbox every package runs in, not in the host's runtime. In the host's, an extension could reach the app's signals and prototypes, its loops and memory would be the app's, a crash could not be told from the app's, and the web would need the page's own realm. What that costs is a synchronous API: methods return promises.
+- **Kind.** The header's `extension` names the host app's ID, the `MAJOR.MINOR` API version and an optional feed, and stands in `critical` so older runtimes refuse it.
 
-  `extension.js` builds the API object inside the sandbox. Values are copied as JSON and frozen, each method calls the host over the sandbox's host channel, and a function among the arguments stays in the extension under a number the host calls it by, so nothing of either realm crosses, and the web's isolated frame carries it unchanged. The channel is the extension's alone: it needs no `host` capability, and nothing else is reachable over it.
-- **Views.** An extension's views are the components its entry exports, which the app places (`ota.Extensions.View`) and which get the API object as their `host` prop. As every `tsx.View`, each has a runtime and state of its own; what views share goes through the API or the extension's `Storage`.
-- **Activation.** `ota.Extensions.Activate` calls each entry's default export in a fixed order, one after another, each under a scope of its own, so one that throws, rejects or does not settle in time is reported and the next goes on. `ExtensionCall.OnUnload` undoes what a method added to the app.
-- **Trial and rollback.** Every extension has an `ota.Client` of its own, thus its own `pending`, `trial`, `current` and bad hashes, over one `Trust` whose build floors are by ID and whose roots are the extensions', apart from the app's own updates'. A build is marked as on trial just before it is activated and no two are at once, so a trial left over by a crash names the extension that crashed.
+  `tsx.View`, `tsx.Load` and an app's `ota.Client` refuse it unless given the host it names.
+- **Fit.** `nsgopkg.ExtensionHost.Check` requires the same host and major, no newer minor, and capabilities within the host's grant (`Capabilities.Missing` errs towards refusing).
 
-  Packages are verified, read and written off the engine's goroutine, a trial's outcome included. `Extensions.ops` puts installs, updates and removals in order and is held over that work; `Extensions.mu`, which the engine's goroutine takes too, guards the maps alone, and `Client.Status` reads a snapshot. A client whose extension was removed stages nothing more, as another may keep that extension by then.
+  The signed manifest carries the same field, so an incompatible update is refused before download.
+- **A runtime of its own.** Each extension runs in its own sandbox rather than the host's runtime, isolating signals, prototypes, loops, memory, crashes and web realms; host API methods therefore return promises.
 
-  With `ExtensionsConfig.App`, extensions wait until the app's own launch is confirmed, so none can fail it. An app update that changes the API's major leaves the extensions it no longer fits installed and unloaded, their trial untouched, for their own updates to replace.
-- **Delivery.** Updates come from the app's feed, by ID, or else the feed the extension's package names. An app ships packages through `extensions.packages`; the build verifies each as the app will, and the app installs it through the same checks as a download. One the user removed stays removed.
-- **Development.** `nsgo dev` compiles the extensions `dev_extensions` names into the build, unsigned, under the `nsgodev` tag, runs them without a trial in place of installed ones, and reloads one when its sources change. It watches the files the app's packages embed, so an extension outside them is compiled again only with the app.
+  `extension.js` builds the API object inside the sandbox. Values are copied as JSON and frozen, each method calls the host over the extension's private host channel (needing no `host` capability), and callback arguments stay in the extension under numeric handles so nothing crosses realms or the web's isolated frame.
+- **Views.** An extension's views are components its entry exports, placed via `ota.Extensions.View` with the API object as their `host` prop. Each has its own runtime and state; shared state goes through the API or `Storage`.
+- **Activation.** `ota.Extensions.Activate` calls each entry's default export sequentially under its own scope, so one that throws, rejects or times out is reported while the next proceeds. `ExtensionCall.OnUnload` undoes host registrations.
+- **Trial and rollback.** Every extension has its own `ota.Client` (`pending`, `trial`, `current` and bad hashes) over a shared `Trust` with per-ID build floors and separate extension roots.
+
+  A build enters trial just before activation, one at a time, so a crash leaves a single trial identifying the extension. Packages are verified, read and written off the engine's goroutine; `Extensions.ops` serializes installs, updates and removals while `Extensions.mu` guards the maps alone and `Client.Status` reads a snapshot. A client whose extension was removed stages nothing more.
+
+  With `ExtensionsConfig.App`, extensions wait until the app's own launch is confirmed, so none can fail it. An app update that changes the API's major leaves incompatible extensions installed and unloaded, their trial untouched, for later updates to replace.
+- **Delivery.** Updates come from the app's feed by ID, or else the feed the extension's package names.
+
+  An app ships packages via `extensions.packages`; the build verifies each as the app will, and the app installs them through the same checks as downloads. User-removed extensions stay removed.
+- **Development.** `nsgo dev` compiles `dev_extensions` unsigned under the `nsgodev` tag, runs them without a trial in place of installed ones, and reloads on source changes.
+
+  It watches files the app's packages embed, so an extension outside them is compiled again only with the app.
 
 ## Commands
 
