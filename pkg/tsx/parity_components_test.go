@@ -551,3 +551,36 @@ mount(App);`)
 		}
 	}
 }
+
+func TestShortcutInputAndTreeItemPressFromTSX(t *testing.T) {
+	app := run(t, `import { mount, signal, Text, View } from "nsgo";
+import { ShortcutInput, Tree } from "nsgo/base";
+import { ShortcutInput as UIShortcutInput } from "nsgo/ui";
+function App() {
+	const baseKey = signal(""), uiKey = signal(""), pressed = signal("");
+	return <View>
+		<ShortcutInput testID="base-sc" placeholder="Record" onChange={({ value }) => baseKey.set(value)} style={{ width: 160, height: 32 }} />
+		<UIShortcutInput testID="ui-sc" placeholder="Record UI" onChange={({ value }) => uiKey.set(value)} />
+		<Tree testID="tree" items={[{ id: "a", label: "Alpha" }]} onItemPress={({ id, press }) => pressed.set(id + ":" + press.clickCount)} style={{ width: 200, height: 120 }} />
+		<Text testID="out">{() => baseKey() + "|" + uiKey() + "|" + pressed()}</Text>
+	</View>;
+}
+mount(App);`, nsgotest.Environment(core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop}))
+	app.Focus("id:base-sc")
+	app.Key("ctrl+shift+k")
+	app.Focus("id:ui-sc")
+	app.Key("alt+p")
+	app.Press("text:Alpha")
+	if got := app.Find("id:out").Text; got != "ctrl+shift+k|alt+p|a:1" {
+		t.Fatalf("out = %q, want %q", got, "ctrl+shift+k|alt+p|a:1")
+	}
+	decls := tsx.Declarations()
+	for mod, want := range map[string]string{
+		"types/nsgo/base.d.ts": "onItemPress?: (e: { id: string; press: PressEvent }) => void;",
+		"types/nsgo/ui.d.ts":   "export interface ShortcutInputProps",
+	} {
+		if !strings.Contains(decls[mod], want) {
+			t.Errorf("%s missing %q", mod, want)
+		}
+	}
+}

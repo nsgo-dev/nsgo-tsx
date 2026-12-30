@@ -310,6 +310,7 @@ nsgo/base.RichExtension
 nsgo/base.Scrollbar
 nsgo/base.Select
 nsgo/base.Sheet
+nsgo/base.ShortcutInput
 nsgo/base.Slider
 nsgo/base.SplitView
 nsgo/base.Submenu
@@ -425,6 +426,7 @@ nsgo/ui.Select
 nsgo/ui.Settings
 nsgo/ui.SettingsDialog
 nsgo/ui.Sheet
+nsgo/ui.ShortcutInput
 nsgo/ui.Sidebar
 nsgo/ui.SidebarButton
 nsgo/ui.SidebarShell

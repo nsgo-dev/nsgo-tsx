@@ -61,7 +61,7 @@ const editor = createRichEditor({
 	plugins: [{
 		key: "spy",
 		keys: { "Mod-j": insertText("J") },
-		handleKeyDown: (ed, key) => { keys.push(key); return key === "Mod-k"; },
+		handleKeyDown: (ed, key) => { keys.push(key); return key === "Tab"; },
 		decorations: (ed) => [{ from: 1, to: 2, class: "underline" }, { from: 2, to: 2, key: "w", widget: () => <Text testID="widget">*</Text> }],
 	}],
 });
@@ -95,9 +95,9 @@ mount(App);`)
 		t.Errorf("the text rule did not run: %q", app.Texts())
 	}
 	app.Key("mod+j")
-	app.Key("mod+k")
+	app.Key("tab")
 	app.Press("id:check")
-	if got := app.Find("id:result").Text; got != "callout warn Mod-k true" {
+	if got := app.Find("id:result").Text; got != "callout warn Tab true" {
 		t.Errorf("check %q", got)
 	}
 }
