@@ -32,10 +32,27 @@ func resolveAll(e *Editor, cmds []*Command) ([]richeditor.Command, error) {
 	return out, nil
 }
 
+// maxTableCells is the most cells insertTable makes, each a node of the document.
+const maxTableCells = 1 << 16
+
+// size is how many rows or columns v asks for, one when it is no number.
+func size(v any) float64 {
+	switch v := v.(type) {
+	case int64:
+		return max(float64(v), 1)
+	case float64:
+		return max(v, 1)
+	}
+	return 1
+}
+
 // command is the editor's named command with its arguments: its
 // extensions' (toggleBold, toggleHeading, insertTable, setLink).
 func command(name string, args map[string]any) *Command {
 	return commandOf(func(e *Editor) (richeditor.Command, error) {
+		if rows, cols := size(args["rows"]), size(args["cols"]); name == "insertTable" && rows*cols > maxTableCells {
+			return nil, typeError("a table of %v by %v is larger than %d cells", rows, cols, maxTableCells)
+		}
 		if c := e.s.Command(name, args); c != nil {
 			return c, nil
 		}

@@ -552,11 +552,13 @@ func (r *runtime) partsOf(children js.Value, t reflect.Type) reflect.Value {
 		if o, ok := v.(*js.Object); ok {
 			if s := o.GetSymbol(partKey); s != nil {
 				if pt, ok := s.Export().(*part); ok && pt.t == t {
+					r.vm.Charge(int64(t.Size()))
 					out = reflect.Append(out, pt.build())
 				}
 			}
 		}
 	}
+	defer r.vm.Converting()()
 	walk(children, 0)
 	return out
 }
@@ -817,10 +819,66 @@ func planFields(t reflect.Type, spec *faceSpec) []field {
 				}
 			}
 			plan.set = setter(ft, prop, fallback)
+			if per, ok := counts[t.Name()+"."+name]; ok && strings.HasPrefix(t.PkgPath(), "github.com/nsgo-dev/nsgo") {
+				plan.set = counted(plan.set, prop, per)
+			}
 		}
 		out = append(out, plan)
 	}
 	return out
+}
+
+// per is what a count costs one of each.
+type per uint8
+
+const (
+	perNode per = iota // a node, or as much
+	perRow             // a row a list or table keeps track of
+)
+
+// counts are the fields of NSGo's components, by component and field, that have it make as many of something as they say, whatever the bundle itself holds.
+var counts = map[string]per{
+	"Axis.Ticks": perNode, "Calendar.NumberOfMonths": perNode, "Carousel.Count": perNode, "DatePicker.NumberOfMonths": perNode,
+	"Editor.TabSize": perNode, "EmojiPicker.Columns": perNode, "Grid.Ticks": perNode, "Masonry.Count": perNode,
+	"OtpInput.Length": perNode, "Pagination.VisiblePages": perNode, "Rating.Max": perNode, "Sankey.Iterations": perNode, "List.Count": perRow,
+}
+
+// counted is set, of an int or a func() int, holding a sandbox's count to its limits.
+func counted(set func(p *props, v reflect.Value), prop string, by per) func(p *props, v reflect.Value) {
+	return func(p *props, v reflect.Value) {
+		set(p, v)
+		if p.r.sandbox == nil {
+			return
+		}
+		if v.Kind() == reflect.Int {
+			p.r.count(prop, int(v.Int()), by)
+		} else if get, ok := v.Interface().(func() int); ok && get != nil {
+			v.Set(reflect.ValueOf(func() int { return p.r.count(prop, get(), by) }))
+		}
+	}
+}
+
+// rowSize is about what a list or table keeps of a row it does not show.
+const rowSize = 16
+
+// count is n, what prop counts, which a sandbox's limits must have room for: its nodes, or its memory for rows.
+func (r *runtime) count(prop string, n int, by per) int {
+	if r.sandbox == nil {
+		return n
+	}
+	limit := r.limits.Nodes
+	if by == perRow {
+		limit = r.limits.Memory / rowSize
+	}
+	if limit > 0 && n > limit {
+		err := &core.Error{Code: core.CodeQuotaExceeded, Resource: prop,
+			Message: fmt.Sprintf("tsx: %s is %d, more than the %d the sandbox has room for", prop, n, limit)}
+		if r.depth > 0 {
+			panic(r.goError(err))
+		}
+		panic(err)
+	}
+	return n
 }
 
 // isGetter reports whether t is func() r.
@@ -1052,14 +1110,18 @@ func (r *runtime) decode(v js.Value, t reflect.Type) reflect.Value {
 	case reflect.Bool:
 		out.SetBool(v.ToBoolean())
 	case reflect.String:
-		out.SetString(v.String())
+		s := v.String()
+		r.vm.Charge(int64(len(s)))
+		out.SetString(s)
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
 		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		setInt(out, v.ToInteger())
 	case reflect.Float32, reflect.Float64:
 		out.SetFloat(v.ToFloat())
 	case reflect.Slice:
+		defer r.vm.Converting()()
 		items := r.arrayItems(v)
+		r.vm.Charge(int64(len(items)) * int64(t.Elem().Size()))
 		s := reflect.MakeSlice(t, len(items), len(items))
 		for i, it := range items {
 			s.Index(i).Set(r.decode(it, t.Elem()))
@@ -1070,12 +1132,16 @@ func (r *runtime) decode(v js.Value, t reflect.Type) reflect.Value {
 		if !ok {
 			break
 		}
+		defer r.vm.Converting()()
 		m := reflect.MakeMap(t)
 		for _, k := range o.Keys() {
+			r.vm.Charge(int64(t.Key().Size() + t.Elem().Size()))
 			m.SetMapIndex(r.decode(r.vm.ToValue(k), t.Key()), r.decode(o.Get(k), t.Elem()))
 		}
 		out.Set(m)
 	case reflect.Pointer:
+		defer r.vm.Converting()()
+		r.vm.Charge(int64(t.Elem().Size()))
 		out.Set(reflect.New(t.Elem()))
 		out.Elem().Set(r.decode(v, t.Elem()))
 	case reflect.Struct:
@@ -1083,6 +1149,7 @@ func (r *runtime) decode(v js.Value, t reflect.Type) reflect.Value {
 		if !ok {
 			break
 		}
+		defer r.vm.Converting()()
 		for _, f := range reflect.VisibleFields(t) {
 			if !f.IsExported() || f.Anonymous {
 				continue

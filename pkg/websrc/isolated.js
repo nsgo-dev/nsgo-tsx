@@ -22,6 +22,7 @@
   const _perfNow = performance.now.bind(performance);
   const _Error = Error;
   const _TypeError = TypeError;
+  const _RangeError = RangeError;
   const _ReferenceError = ReferenceError;
   const _Uint8Array = Uint8Array;
   const _ArrayBuffer = ArrayBuffer;
@@ -818,6 +819,15 @@
     return h;
   }
 
+  // maxHoles is how many elements the arrays of one value may lack, as the host's own conversions hold them (internal/js/value.go): posted, each takes room of its own.
+  const maxHoles = 1 << 20;
+
+  function countHoles(v, counted) {
+    if (v.length <= 64) return;
+    counted.holes = (counted.holes || 0) + _Math.max(v.length - _Object.keys(v).length, 0);
+    if (counted.holes > maxHoles) throw new _RangeError("an array lacks too many of its elements to convert");
+  }
+
   function encodeVal(v, seen) {
     if (v === undefined) return { __nsgo_u: 1 };
     if (v === null || typeof v === "boolean" || typeof v === "number" || typeof v === "string") {
@@ -845,6 +855,7 @@
     if (seen.has(v)) return null;
     seen.add(v);
     if (_Array.isArray(v)) {
+      countHoles(v, seen);
       const out = new _Array(v.length);
       for (let i = 0; i < v.length; i++) out[i] = encodeVal(v[i], seen);
       seen.delete(v);
@@ -902,9 +913,16 @@
     if (v === null || typeof v === "boolean" || typeof v === "number" || typeof v === "string") {
       return v;
     }
+    const counted = {};
     try {
-      return _JSON.parse(_JSON.stringify(v));
-    } catch (_) {
+      return _JSON.parse(
+        _JSON.stringify(v, (_, x) => {
+          if (_Array.isArray(x)) countHoles(x, counted);
+          return x;
+        }),
+      );
+    } catch (err) {
+      if (counted.holes > maxHoles) throw err;
       return null;
     }
   }
@@ -2352,9 +2370,16 @@
           const callOwnerId = activeOwnerId;
           post({ type: "reply", reqId: msg.reqId, settled: false, ops: takeOps(), jsMs: takeJSMS() });
           const onFulfilled = (v) => {
+            let value;
+            try {
+              value = cloneJSON(v);
+            } catch (err) {
+              onRejected(err);
+              return;
+            }
             const prev = activeOwnerId;
             activeOwnerId = callOwnerId;
-            post({ type: "callResult", callId, value: cloneJSON(v), ops: takeOps(), ownerId: callOwnerId, jsMs: takeJSMS() });
+            post({ type: "callResult", callId, value, ops: takeOps(), ownerId: callOwnerId, jsMs: takeJSMS() });
             activeOwnerId = prev;
           };
           const onRejected = (err) => {
@@ -2369,11 +2394,18 @@
             res.then(onFulfilled, onRejected);
           }
         } else {
+          let value;
+          try {
+            value = cloneJSON(res);
+          } catch (err) {
+            post({ type: "reply", reqId: msg.reqId, settled: true, error: encodeError(err), ops: takeOps(), jsMs: takeJSMS() });
+            return;
+          }
           post({
             type: "reply",
             reqId: msg.reqId,
             settled: true,
-            value: cloneJSON(res),
+            value,
             ops: takeOps(),
             jsMs: takeJSMS(),
           });

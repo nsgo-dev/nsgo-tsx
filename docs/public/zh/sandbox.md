@@ -43,7 +43,7 @@ order: 45
 仅针对原生目标（Web 端沿用浏览器自身限制）：
 
 - **调用栈与 JSON 深度。** JS 及嵌套原生调用上限为 **4,096** 层；`JSON.stringify` / `JSON.parse` 上限为 **10,000** 层。超限均抛出可捕获的 `RangeError`。
-- **内存配额。** 超过 `Limits.Memory` 时会统计可达内存，超出即以 `ERR_NSH_QUOTA_EXCEEDED`（`resource: "memory"`）终止 VM。高分配内置方法会提前按剩余预算校验大小。
+- **内存配额。** 超过 `Limits.Memory` 时会统计可达内存，超出即以 `ERR_NSH_QUOTA_EXCEEDED`（`resource: "memory"`）终止 VM。高分配内置方法会提前按剩余预算校验大小。宿主无法容纳的过大值，或 `length` 远超实际元素数的数组，则以 `RangeError` 失败。
 - **按调用隔离预算。** 每条 Promise 回调归属于注册它的 `Plugin.Call`。当 `Limits.Call` 截断时间片时，仅该调用返回 `tsx.ErrBudget`，其他独立调用继续运行。
 - **墙钟截止时间。** `Limits.CallTotal` 约束整个调用或视图事件（包含等待与后续定时器）。使用 `Plugin.CallWithBudget` 并在 `Scope.Post` 中调用 `budget.Extend(duration)`，可为单次等待中的调用延长时间。
 

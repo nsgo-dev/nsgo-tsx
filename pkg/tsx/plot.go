@@ -263,7 +263,7 @@ func plotScale(prop string) func(p *props, v reflect.Value) {
 				s = plot.PointScale()
 			case "band":
 				band := plot.Band{PaddingInner: float32(o.float("paddingInner", 0)), PaddingOuter: float32(o.float("paddingOuter", 0)),
-					MaxBandWidth: core.Points(o.float("maxBandWidth", 0)), BandCount: int(o.float("bandCount", 0)),
+					MaxBandWidth: core.Points(o.float("maxBandWidth", 0)), BandCount: p.r.count("bandCount", int(o.float("bandCount", 0)), perNode),
 					GroupPadding: float32(o.float("groupPadding", 0))}
 				if o.has("domain") {
 					band.Domain = []string{}

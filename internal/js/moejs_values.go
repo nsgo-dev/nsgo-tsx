@@ -442,26 +442,89 @@ type goRef struct{ v any }
 // []any, a function as func(FunctionCall) Value, a promise as *Promise,
 // a date as time.Time, and other objects as map[string]any.
 func (o *Object) Export() (out any) {
-	if _, ref := o.o.Internal().(*goRef); ref || o.r.depth > 0 {
-		return o.r.export(o.o, &exporting{seen: map[*engine.Object]any{}})
+	if g, ok := o.o.Internal().(*goRef); ok && o.o.Class() == engine.ClassObject {
+		return g.v
 	}
 	switch o.o.Class() {
 	case engine.ClassFunction, engine.ClassPromise:
 		return o.r.export(o.o, nil)
 	}
-	// One call into JS, so what guards it holds the whole object's accessors and traps rather than each.
-	o.r.must(func() (_ engine.Value, err error) {
+	o.r.convert(func() { out = o.r.export(o.o, &exporting{seen: map[*engine.Object]any{}}) })
+	return out
+}
+
+// convert runs fn, which converts values and panics as must does, as one conversion in one call into JS, so what guards the call holds all of its accessors and traps rather than each.
+func (r *Runtime) convert(fn func()) {
+	defer r.Converting()()
+	if r.depth > 0 {
+		fn()
+		return
+	}
+	r.must(func() (_ engine.Value, err error) {
 		defer func() {
 			if p := recover(); p != nil {
-				thrown, ok := o.r.thrown(p)
+				thrown, ok := r.thrown(p)
 				if !ok {
 					panic(p)
 				}
 				err = thrown
 			}
 		}()
-		out = o.r.export(o.o, &exporting{seen: map[*engine.Object]any{}})
+		fn()
 		return engine.Undefined(), nil
+	})
+}
+
+// Converting has what is converted until end count as one conversion, held to what SetMemoryLimit lets the realm keep.
+func (r *Runtime) Converting() (end func()) {
+	r.conv.begin(r.memUserLimit)
+	return r.conv.end
+}
+
+// Charge counts bytes Go keeps of the conversion under way, throwing a RangeError past the memory limit.
+func (r *Runtime) Charge(bytes int64) { r.refuse(r.conv.take(bytes)) }
+
+func (r *Runtime) refuse(why string) {
+	if why != "" {
+		panic(r.wrapError(r.realm.RangeError("%s", why)))
+	}
+}
+
+// checkInterrupt stops a loop over plain data, which runs no code to be cut in.
+func (r *Runtime) checkInterrupt() {
+	if err := r.realm.CheckInterrupt(); err != nil {
+		panic(r.wrapError(err))
+	}
+}
+
+// Length is an array's length, throwing a RangeError when it lacks too many of its elements or takes more than the conversion may.
+func (o *Object) Length() int {
+	defer o.r.Converting()()
+	n := int(o.o.ArrayLength())
+	missing := n - len(o.o.Elements())
+	if missing > maxHoles-o.r.conv.holes {
+		// Not in dense storage: count the elements it has.
+		missing = max(n-len(o.o.OwnPropertyKeys()), 0)
+	}
+	o.r.refuse(o.r.conv.skip(max(missing, 0)))
+	o.r.Charge(mulInt64(int64(n), jsValueSize))
+	return n
+}
+
+// Items are an array's elements, nil for one that neither the array nor its prototypes have.
+func (o *Object) Items() (out []Value) {
+	o.r.convert(func() {
+		out = make([]Value, o.Length())
+		for i := range out {
+			o.r.checkInterrupt()
+			v, found, err := o.o.Lookup(o.r.realm, engine.IndexKey(uint32(i)))
+			if err != nil {
+				panic(o.r.wrapError(err))
+			}
+			if found {
+				out[i] = o.r.wrap(v)
+			}
+		}
 	})
 	return out
 }
@@ -484,7 +547,7 @@ func (o *Object) ExportType() reflect.Type {
 		if g, ok := o.o.Internal().(*goRef); ok {
 			return reflect.TypeOf(g.v)
 		}
-	case engine.ClassNumber, engine.ClassString, engine.ClassBoolean:
+	case engine.ClassNumber, engine.ClassString, engine.ClassBoolean, engine.ClassBigInt:
 		return reflect.TypeOf(o.Export())
 	}
 	return reflect.TypeFor[map[string]any]()
@@ -495,7 +558,32 @@ func (o *Object) ExportType() reflect.Type {
 type exporting struct {
 	seen  map[*engine.Object]any
 	depth int
+	// texts are the long strings converted, which one held many times shares.
+	texts map[*engine.String]string
 }
+
+// text is s in Go, counted unless this export already converted it.
+func (r *Runtime) text(s *engine.String, x *exporting) string {
+	if s.Len() <= sharedText {
+		return s.GoString()
+	}
+	if g, ok := x.texts[s]; ok {
+		return g
+	}
+	r.Charge(stringByteSize(s))
+	if x.texts == nil {
+		x.texts = map[*engine.String]string{}
+	}
+	g := s.GoString()
+	x.texts[s] = g
+	return g
+}
+
+// sharedText is the longest string converted anew each time, and objectSize the least an object holds.
+const (
+	sharedText = 64
+	objectSize = 48
+)
 
 func (r *Runtime) export(o *engine.Object, x *exporting) any {
 	if x != nil {
@@ -514,7 +602,8 @@ func (r *Runtime) export(o *engine.Object, x *exporting) any {
 			return v
 		}
 	case engine.ClassArray:
-		n := o.ArrayLength()
+		r.Charge(objectSize)
+		n := uint32(r.object(o).Length())
 		out := make([]any, n)
 		x.seen[o] = out
 		for i := range n {
@@ -548,11 +637,29 @@ func (r *Runtime) export(o *engine.Object, x *exporting) any {
 			return g.v
 		}
 	}
+	r.Charge(objectSize)
 	m := map[string]any{}
 	x.seen[o] = m
-	obj := r.object(o)
-	for _, k := range obj.Keys() {
-		m[k] = r.exportDeep(raw(obj.Get(k)), x)
+	var keys []engine.PropertyKey
+	r.must(func() (_ engine.Value, err error) {
+		keys, err = r.realm.EnumerableOwnKeys(o)
+		return engine.Undefined(), err
+	})
+	for _, k := range keys {
+		var name string
+		switch {
+		case k.IsIndex():
+			name = engine.NumberToGoString(float64(k.Index()))
+		case k.IsString():
+			name = r.text(k.String(), x)
+		default:
+			continue
+		}
+		r.Charge(jsValueSize)
+		m[name] = r.exportDeep(r.must(func() (v engine.Value, err error) {
+			v, _, err = o.Lookup(r.realm, k)
+			return v, err
+		}), x)
 	}
 	return m
 }
@@ -560,9 +667,9 @@ func (r *Runtime) export(o *engine.Object, x *exporting) any {
 // exportDeep exports a member of what is exported, throwing a RangeError
 // past engine.MaxCallDepth levels, as a call that deep does.
 func (r *Runtime) exportDeep(v engine.Value, x *exporting) any {
-	// Reading plain data runs no code to be cut in.
-	if err := r.realm.CheckInterrupt(); err != nil {
-		panic(r.wrapError(err))
+	r.checkInterrupt()
+	if v.IsString() {
+		return r.text(v.AsString(), x)
 	}
 	if v.IsObject() {
 		if x.depth >= engine.MaxCallDepth {

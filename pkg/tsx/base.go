@@ -277,9 +277,9 @@ func tableText(p *props, v reflect.Value) {
 func tableRowCount(p *props, v reflect.Value) {
 	v.Set(reflect.ValueOf(func() int {
 		if p.has("rowCount") {
-			return p.int("rowCount")
+			return p.r.count("rowCount", p.int("rowCount"), perRow)
 		}
-		return p.int("dataStart") + len(p.r.arrayItems(p.get("data")))
+		return p.r.count("dataStart", p.int("dataStart")+len(p.r.arrayItems(p.get("data"))), perRow)
 	}))
 }
 

@@ -20,7 +20,7 @@ func run(t *testing.T, source string) *nsgotest.App {
 
 func TestSessionsRunCommandsAsData(t *testing.T) {
 	app := run(t, `import { mount, Text } from "nsgo";
-import { createRichEditor, StarterKit, command, chain, toggleMark, setTextSelection, insertText, selectAll } from "nsgo/base";
+import { createRichEditor, StarterKit, TableKit, command, chain, toggleMark, setTextSelection, insertText, selectAll } from "nsgo/base";
 const out = [];
 const editor = createRichEditor({ extensions: [StarterKit({ levels: [1, 2] })], markdown: "hello" });
 out.push(editor.size, editor.revision);
@@ -34,9 +34,11 @@ out.push(fail(() => editor.run(command("nope"))), fail(() => editor.coordsAtPos(
 editor.setContent({ type: "doc", content: [{ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "T" }] }] });
 const attrs = editor.getAttributes("heading");
 out.push(editor.markdown().trim(), attrs.level + "," + attrs.textAlign);
+const tables = createRichEditor({ extensions: [StarterKit(), TableKit()] });
+out.push(tables.run(command("insertTable", { rows: 2, cols: 3 })), fail(() => tables.run(command("insertTable", { rows: 1e5, cols: 1e5 }))));
 mount(() => <Text testID="out">{out.join(" | ")}</Text>);`)
 	want := "7 | 0 | true | **hello world** | true | true | 1 | hello | text | " +
-		`TypeError: the editor has no command "nope" | RangeError: position 99 outside 0..7 | null | ## T | 2,null`
+		`TypeError: the editor has no command "nope" | RangeError: position 99 outside 0..7 | null | ## T | 2,null | true | TypeError: a table of 100000 by 100000 is larger than 65536 cells`
 	if got := app.Find("id:out").Text; got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}

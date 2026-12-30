@@ -122,6 +122,7 @@ type Runtime struct {
 	// leads to. compacted is how many were held at the last compaction.
 	held      []weak.Pointer[Object]
 	compacted int
+	conv      conversion
 }
 
 func New() *Runtime {
@@ -718,6 +719,9 @@ func AssertFunction(v Value) (Callable, bool) {
 	r := o.r
 	return func(this Value, args ...Value) (Value, error) {
 		t, in := raw(this), raws(args)
+		// What the function has converted is no part of what calls it.
+		defer func(conv conversion) { r.conv = conv }(r.conv)
+		r.conv = conversion{}
 		return r.value(func() (engine.Value, error) { return r.realm.CallObject(o.o, t, in) })
 	}, true
 }
