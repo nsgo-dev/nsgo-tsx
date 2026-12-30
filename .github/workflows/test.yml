@@ -21,7 +21,7 @@ jobs:
   host:
     name: Test (macOS)
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
-    runs-on: macos-26
+    runs-on: blacksmith-6vcpu-macos-26
     timeout-minutes: 45
     steps:
       - name: Check out
