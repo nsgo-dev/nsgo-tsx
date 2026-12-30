@@ -217,7 +217,16 @@
     return err;
   }
 
+  // encodeError never throws, though err's accessors and toString may: whoever waits for the message would wait out its budget.
   function encodeError(err) {
+    try {
+      return describeError(err);
+    } catch (_) {
+      return { name: "Error", message: "an error that cannot be read" };
+    }
+  }
+
+  function describeError(err) {
     if (err && typeof err === "object") {
       const out = {
         name: typeof err.name === "string" ? err.name : "Error",
@@ -230,6 +239,24 @@
       return out;
     }
     return { raw: true, message: _String(err) };
+  }
+
+  // exportNamesOf lists the functions obj exports, leaving out what throws as it is read, as the native engine does.
+  function exportNamesOf(obj) {
+    const names = [];
+    if (!obj || typeof obj !== "object") return names;
+    let keys;
+    try {
+      keys = _Object.keys(obj);
+    } catch (_) {
+      return names;
+    }
+    for (const k of keys) {
+      try {
+        if (typeof obj[k] === "function") names.push(k);
+      } catch (_) {}
+    }
+    return names;
   }
 
   // ---- Reactive graph (Solid-style fine-grained signals) ----
@@ -2274,19 +2301,20 @@
         }
 
         const exportsObj = globalThis.__nsgo_exports;
-        const exportNames = [];
-        if (exportsObj && typeof exportsObj === "object") {
-          for (const k of _Object.keys(exportsObj)) {
-            if (typeof exportsObj[k] === "function") exportNames.push(k);
-          }
-        }
+        const exportNames = measureJS(() => exportNamesOf(exportsObj));
 
         if (config.exportName) {
-          if (!exportsObj || !(config.exportName in exportsObj) || exportsObj[config.exportName] === undefined) {
+          let comp;
+          try {
+            comp = measureJS(() => (exportsObj ? exportsObj[config.exportName] : undefined));
+          } catch (err) {
+            post({ type: "loadError", reqId: msg.reqId, error: encodeError(err), jsMs: takeJSMS() });
+            return;
+          }
+          if (comp === undefined) {
             post({ type: "loadError", reqId: msg.reqId, kind: "noViewExport", name: config.exportName, jsMs: takeJSMS() });
             return;
           }
-          const comp = exportsObj[config.exportName];
           if (typeof comp !== "function") {
             post({ type: "loadError", reqId: msg.reqId, kind: "notComponent", name: config.exportName, jsMs: takeJSMS() });
             return;
@@ -2345,15 +2373,22 @@
 
       case "call": {
         const exportsObj = globalThis.__nsgo_exports;
-        const fn = exportsObj && typeof exportsObj === "object" ? exportsObj[msg.name] : undefined;
+        let fn;
+        try {
+          fn = exportsObj && typeof exportsObj === "object" ? measureJS(() => exportsObj[msg.name]) : undefined;
+        } catch (err) {
+          post({ type: "reply", reqId: msg.reqId, settled: true, error: encodeError(err), ops: takeOps(), jsMs: takeJSMS() });
+          return;
+        }
         if (typeof fn !== "function") {
           post({ type: "reply", reqId: msg.reqId, settled: true, noExport: true, ops: takeOps(), jsMs: takeJSMS() });
           return;
         }
-        let res;
+        let res, then;
         try {
           const args = _Array.isArray(msg.args) ? msg.args : [];
           res = measureJS(() => runWithOwner(rootOwner, () => fn(...args)));
+          then = res ? measureJS(() => res.then) : undefined;
         } catch (err) {
           post({
             type: "reply",
@@ -2365,7 +2400,7 @@
           });
           return;
         }
-        if (res && typeof res.then === "function") {
+        if (typeof then === "function") {
           const callId = msg.callId;
           const callOwnerId = activeOwnerId;
           post({ type: "reply", reqId: msg.reqId, settled: false, ops: takeOps(), jsMs: takeJSMS() });
@@ -2391,7 +2426,11 @@
           if (res instanceof _Promise) {
             _origThen.call(res, onFulfilled, onRejected);
           } else {
-            res.then(onFulfilled, onRejected);
+            try {
+              measureJS(() => _Reflect.apply(then, res, [onFulfilled, onRejected]));
+            } catch (err) {
+              onRejected(err);
+            }
           }
         } else {
           let value;
