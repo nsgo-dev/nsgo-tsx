@@ -15,7 +15,7 @@ require (
 	github.com/nsgo-dev/nsgo v0.8.1-nightly.20261230.0.20261230124233-051d03fdf476
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/image v0.49.0
-	golang.org/x/net v0.64.0
+	golang.org/x/net v0.65.0
 	golang.org/x/text v0.45.0
 )
 
