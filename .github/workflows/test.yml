@@ -42,11 +42,16 @@ jobs:
             (cd "$dir" && go tool nsgo test)
           done
 
+  # The runtime and the examples each take minutes and share nothing, so two machines test half each.
   web:
-    name: Test (web)
+    name: Test (web, ${{ matrix.suite }})
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [runtime, examples]
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -59,15 +64,20 @@ jobs:
           cache: true
           cache-dependency-path: go.sum
       - name: Test the shared JavaScript API in Chromium
+        if: matrix.suite == 'runtime'
         run: go tool nsgo test -target web ./internal/js
       - name: Test the TSX runtime in Chromium
+        if: matrix.suite == 'runtime'
         run: go tool nsgo test -target web ./pkg/tsx
       - name: Test package trust in Chromium
+        if: matrix.suite == 'runtime'
         run: go tool nsgo test -target web ./pkg/nsgopkg
       # The package's other tests keep an app's updates in files.
       - name: Test extensions in Chromium
+        if: matrix.suite == 'runtime'
         run: go tool nsgo test -target web -run 'Extension|Activate' ./pkg/ota
       - name: Test each example in Chromium
+        if: matrix.suite == 'examples'
         run: |
           for dir in examples/*/; do
             (cd "$dir" && go tool nsgo test -target web)
