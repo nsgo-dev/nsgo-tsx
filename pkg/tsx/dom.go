@@ -442,9 +442,9 @@ func (r *runtime) insertValue(p *node, value js.Value, marker *node) {
 	if r.isDynamic(value, 0) {
 		shown := new([]*node)
 		if isFunction(value) {
-			r.cx.RenderEffect(func() { r.insertRun(p, marker, value, shown) })
+			r.cx.RenderEffect(func() { r.insertRun(p, marker, value, shown, 0) })
 		} else {
-			r.insertItems(p, marker, value, shown)
+			r.insertItems(p, marker, value, shown, 0)
 		}
 		return
 	}
@@ -453,19 +453,24 @@ func (r *runtime) insertValue(p *node, value js.Value, marker *node) {
 	}
 }
 
-// insertRun is a run of a dynamic insert of a function: it calls it, and
-// the functions it returns, tracked. An array holding functions gets an
-// effect of its own, made again only when this one runs again, so a
-// change in one of its functions runs only that one.
-func (r *runtime) insertRun(p, marker *node, value js.Value, shown *[]*node) {
-	for depth := 0; isFunction(value); depth++ {
-		if depth > maxDepth {
-			panic(r.vm.NewTypeError("nsgo: children nested too deeply"))
-		}
-		value = r.call(value)
+// insertRun is a run of a dynamic insert of a function: it calls it
+// tracked. A function it returns gets a render effect of its own, so a
+// change in the inner function (such as an <Each> or <If> inside a
+// component's lazy children getter) reruns only that inner effect instead
+// of calling the outer function again. An array holding functions also
+// gets an effect of its own, made again only when this one runs again, so
+// a change in one of its functions runs only that one.
+func (r *runtime) insertRun(p, marker *node, value js.Value, shown *[]*node, depth int) {
+	if depth > maxDepth {
+		panic(r.vm.NewTypeError("nsgo: children nested too deeply"))
+	}
+	value = r.call(value)
+	if isFunction(value) {
+		r.cx.RenderEffect(func() { r.insertRun(p, marker, value, shown, depth+1) })
+		return
 	}
 	if r.isArray(value) && r.isDynamic(value, 0) {
-		r.insertItems(p, marker, value, shown)
+		r.insertItems(p, marker, value, shown, depth+1)
 	} else {
 		r.show(p, marker, value, shown)
 	}
@@ -473,7 +478,11 @@ func (r *runtime) insertRun(p, marker *node, value js.Value, shown *[]*node) {
 
 // insertItems inserts an array holding functions: each function gets a
 // memo of its own, and one render effect shows them all.
-func (r *runtime) insertItems(p, marker *node, items js.Value, shown *[]*node) {
+func (r *runtime) insertItems(p, marker *node, items js.Value, shown *[]*node, depth int) {
+	if arr := r.arrayItems(items); len(arr) == 1 && isFunction(arr[0]) {
+		r.cx.RenderEffect(func() { r.insertRun(p, marker, arr[0], shown, depth) })
+		return
+	}
 	if memos := r.memoizeRun(items); memos != nil {
 		items = memos
 	}
